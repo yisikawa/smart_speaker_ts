@@ -23,7 +23,7 @@
 | まとめて検証 | `npm run verify`（typecheck → test → build。**作業後はこれ 1 本**） |
 | テスト成果物の掃除 | `npm run clean:tests`（`dist-test` を削除。`pretest` から自動実行） |
 | 既定設定の同期 | `npm run config:default`（`schema.ts` の既定値を `settings.default.toml` へ反映。コメントは保持） |
-| 起動 | `.\start.bat`（または `npm start` / `scripts\run.bat`） |
+| 起動 | `.\start.bat`（または `npm start` / `scripts\run.bat`）。起動時にソースが成果物より新しければ自動で再ビルド（`scripts/ensure-build.js`） |
 | 全部まとめて起動 | `.\start.bat /all`（GPT-SoVITS → RVC の起動・準備完了待ち込み） |
 | 終了（後処理込み） | `.\quit.bat`（`/all` で手動起動分も含めた RVC ワーカー・GPT-SoVITS・VOICEVOX も停止、`/yes` で確認なし。実処理は `scripts\quit.ps1`） |
 | HTTPS 証明書の生成 | `npm run https:setup`（mkcert で `certs/server.crt` / `key` を生成。LAN IP も SAN に入る。`-Force` で作り直し） |
@@ -270,6 +270,14 @@ src/backend/index.ts                                ← Composition Root（DI �
     （解かないと `speaking` のまま固まる）。
 19. **Live2D の Core とモデルはリポジトリに入れない**（`vendor/`・`live2d-models/`・`Live2DModels/` は gitignore）。
     CI はモデル無しで通る前提（`renderer: "sprite"` または `none`、`npm run verify` は vendor 無しでも緑）。
+20. **ビルド成果物 `dist/` は gitignore。起動時に mtime で自動再ビルドする**
+    `git pull` しても `dist/` は更新されず、サーバーは `dist/frontend` を `src/frontend` より優先配信するため、
+    他端末では CSS / HTML / バンドルの変更が反映されない（実際に踏んだ）。
+    `start.bat` と `npm start`（`prestart`）が `scripts/ensure-build.js` で `src/**` と成果物の mtime を比較し、
+    古ければ `npm run build` を実行する。
+    HTML / CSS のコピーは `fs.copyFileSync` が mtime を引き継ぐため、鮮度基準は生成物
+    （`dist/backend/index.js` / `dist/frontend/app.js` / `live2d.js`）だけを使う
+    （回帰テスト: `tests/ensure-build.test.ts`）。
 
 ## 5. 環境前提（この PC）
 
