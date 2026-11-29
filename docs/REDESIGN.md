@@ -141,6 +141,10 @@ dist/
 - フロントは **esbuild で 1 ファイルにバンドル（IIFE）**する。tsc の CommonJS 出力は `exports`、
   ES2020 出力は `export {}` や拡張子なし import がブラウザで問題になるため。
 - サーバーは `dist/frontend` を優先配信し、未ビルド時は `src/frontend` にフォールバックする（開発時の利便性）。
+- `dist/` は gitignore のため `git pull` では更新されない。`start.bat` / `npm start`（`prestart`）は
+  `scripts/ensure-build.js` で `src/**` と成果物の mtime を比較し、ソースが新しければ自動で再ビルドする。
+  鮮度基準は生成物（`dist/backend/index.js` / `dist/frontend/app.js` / `live2d.js`）の mtime だけを使う
+  （コピーされた HTML / CSS は `fs.copyFileSync` が mtime を引き継ぐため、基準にすると毎回ビルドになる）。
 
 
 ---
@@ -541,7 +545,7 @@ type ServerMessage =
 
 ```powershell
 npm install
-npm run build          # clean → tsc → フロント静的ファイルのコピー
+npm run build          # 初回のみ。以降は start.bat / npm start が古ければ自動で再ビルド
 npm test               # 63 ケース（任意）
 ```
 

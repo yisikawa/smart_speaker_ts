@@ -8,6 +8,7 @@
     "clean:tests": "node scripts/clean.js --tests",
     "config:default": "tsc -p tsconfig.json && node scripts/sync-default-config.js",
     "build": "npm run clean && tsc -p tsconfig.frontend.json && tsc -p tsconfig.json && node scripts/build.js",
+    "prestart": "node scripts/ensure-build.js",
     "start": "node dist/backend/index.js",
     "dev": "ts-node src/backend/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",

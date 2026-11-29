@@ -36,10 +36,14 @@
 
 ```powershell
 npm install
-npm run build          # clean → tsc → esbuild で app.js / live2d.js をバンドル
+npm run build          # 初回のみ。clean → tsc → esbuild で app.js / live2d.js をバンドル
 ```
 
 Windows では `scripts\setup.bat` でも可。
+
+`dist/` は git 管理外のため、`git pull` ではビルド成果物が更新されません。
+`start.bat` と `npm start` は起動時にソースと成果物の mtime を比較し、必要なら
+`npm run build` を自動実行します（`scripts/ensure-build.js`）。
 
 Ollama のモデルを取得しておきます（設定の `llm.model` と一致させる）:
 
@@ -456,6 +460,7 @@ logs/                          # app.log（実行ログ）
 | 返答が返ってこない | `logs/app.log` に `ERROR [LLM]` が出ていないか確認。接続断は「Ollama との接続が中断されました（モデルの読み込み失敗・VRAM 不足など）」として通知されます。タイムアウトは `llm.response_timeout_seconds` |
 | 音が出ない | TTS サーバー（GPT-SoVITS :9880 / VOICEVOX :50021）の起動、`audio.output_volume`、`audio.player` |
 | バージインしない | `conversation.barge_in_enabled`, `barge_in_min_score`（既定 0.08） |
+| UI の変更（色・背景など）が反映されない | `dist/` は gitignore のため `git pull` では更新されません。アプリを再起動してください（`start.bat` / `npm start` が自動で再ビルドします）。改善しない場合は `npm run build` を実行してブラウザを再読み込み |
 | 停止したのに音が鳴る | ブラウザ再生は `AudioPlayer`、サーバー再生は `PlaybackProcess` が停止後の音声・プロセスを捨てます。古いビルドが残っていないか `npm run build` を確認してください |
 | 設定が効かない | ハンバーガーメニューの「⚙️ モデル設定」で切り替えたモデルは即時反映（次の発話から）。手で `settings.toml` を編集した場合は `POST /api/config/reload` または再起動 |
 | モデルを切り替えたら STT が 🔴 のまま | `models/` のパス、`whisper.cpp/main.exe` の有無、`npm install sherpa-onnx-node` を確認。`logs/app.log` に「STT を再構成しました」が出ているか確認 |
