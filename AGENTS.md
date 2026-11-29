@@ -87,6 +87,13 @@ src/backend/index.ts                                ← Composition Root（DI �
 12. 設定の既定値は `src/backend/config/schema.ts` が単一の真実源。`settings.default.toml` は
     `npm run config:default` で同期する（コメントは保持される）。同期漏れは
     `tests/config-defaults.test.ts` が検出する（実際に `silence_threshold_max` 追加時に陳腐化した）。
+    - **`config/settings.toml` に新しい項目を設定したら、必ず `config/settings.default.toml` にも
+      同じ項目を同じ既定値で追加する**（`settings.toml` は gitignore されたローカル設定、
+      `settings.default.toml` は新規環境の雛形＝全項目の一覧を兼ねる。漏らすと他端末・新規セットアップで
+      その項目が存在しない）。追加先は (1) `schema.ts` の `DEFAULT_CONFIG`（型・既定値）と
+      (2) `settings.default.toml`。値の反映は `npm run config:default` で行い、
+      **説明コメントは自動で追加されないので手で書く**。テストは既定値→ファイル方向しか検証しないため、
+      この同期漏れはテストでは検出されない。
 12-0. 未実装（設定のみ）のセクションは `UNSUPPORTED_SECTIONS` / `getUnsupportedSections()` が真実源。
     追加したら README / docs/DESIGN.md の「未実装」一覧も更新する。
 12-1. **音声ユーティリティの実装は `src/shared/audio/pcm.ts` だけ**。`src/backend/services/wav.ts` は
