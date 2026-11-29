@@ -665,7 +665,9 @@ body.studio-mode #characterInfo {
   max-width: min(360px, 60vw);
   padding: 8px 12px;
   border-radius: 12px;
-  background: rgba(15, 17, 23, 0.55);
+  background: rgba(15, 17, 23, 0.38);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   color: #fff;
   text-align: right;
 }
@@ -678,11 +680,13 @@ body.studio-mode #characterInfo .character-face {
 body.studio-mode #characterInfo .character-name {
   color: #fff;
   font-size: 0.95rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 body.studio-mode #characterInfo .services {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.9);
   font-size: 0.7rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 .chat-overlay {
@@ -700,9 +704,8 @@ body.studio-mode #chatOverlay {
   max-height: 45vh;
   padding: 14px;
   border-radius: 16px;
-  background: rgba(15, 17, 23, 0.82);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  background: transparent;
+  box-shadow: none;
 }
 
 body.studio-mode #conversation {
@@ -716,14 +719,40 @@ body.studio-mode #conversation {
   color: #fff;
 }
 
-body.studio-mode #chatOverlay .message.assistant {
-  color: #1f2937;
-  background: rgba(255, 255, 255, 0.94);
+body.studio-mode #chatOverlay .message {
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.55);
 }
-body.studio-mode #chatOverlay .message.user { background: #4f46e5; }
-body.studio-mode #chatOverlay .system-note { color: rgba(255, 255, 255, 0.7); }
+body.studio-mode #chatOverlay .message-meta {
+  opacity: 1;
+  font-weight: 700;
+}
+body.studio-mode #chatOverlay .message.user .message-meta { color: #c7d2fe; }
+body.studio-mode #chatOverlay .message.assistant {
+  background: transparent;
+  border: none;
+  color: #f0abfc;
+}
+body.studio-mode #chatOverlay .message.assistant .message-meta { color: #f0abfc; }
+body.studio-mode #chatOverlay .message.user {
+  background: transparent;
+  color: #c7d2fe;
+}
+body.studio-mode #chatOverlay .system-note {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
 body.studio-mode #chatOverlay .composer { margin-bottom: 0; }
-body.studio-mode #chatOverlay .composer textarea { background: rgba(255, 255, 255, 0.95); }
+body.studio-mode #chatOverlay .composer textarea {
+  background: rgba(255, 255, 255, 0.8);
+  color: #111827;
+  font-weight: 600;
+}
+body.studio-mode #chatOverlay .composer textarea::placeholder {
+  color: #4b5563;
+}
 
 /* ---- ハンバーガードロワー ---- */
 .menu-backdrop {
