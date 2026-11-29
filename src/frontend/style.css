@@ -679,11 +679,13 @@ body.studio-mode #characterInfo .character-face {
 body.studio-mode #characterInfo .character-name {
   color: #fff;
   font-size: 0.95rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 body.studio-mode #characterInfo .services {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.9);
   font-size: 0.7rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
 .chat-overlay {
@@ -717,14 +719,33 @@ body.studio-mode #conversation {
   color: #fff;
 }
 
+body.studio-mode #chatOverlay .message {
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+body.studio-mode #chatOverlay .message-meta {
+  opacity: 1;
+  font-weight: 700;
+}
+body.studio-mode #chatOverlay .message.user .message-meta { color: #c7d2fe; }
 body.studio-mode #chatOverlay .message.assistant {
   color: #1f2937;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.82);
+  text-shadow: none;
 }
-body.studio-mode #chatOverlay .message.user { background: #4f46e5; }
-body.studio-mode #chatOverlay .system-note { color: rgba(255, 255, 255, 0.7); }
+body.studio-mode #chatOverlay .message.assistant .message-meta { color: #c026d3; }
+body.studio-mode #chatOverlay .message.user { background: rgba(79, 70, 229, 0.85); }
+body.studio-mode #chatOverlay .system-note {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
 body.studio-mode #chatOverlay .composer { margin-bottom: 0; }
-body.studio-mode #chatOverlay .composer textarea { background: rgba(255, 255, 255, 0.95); }
+body.studio-mode #chatOverlay .composer textarea {
+  background: rgba(255, 255, 255, 0.8);
+  color: #111827;
+  font-weight: 600;
+}
 
 /* ---- ハンバーガードロワー ---- */
 .menu-backdrop {
