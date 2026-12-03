@@ -5,13 +5,15 @@ import * as https from "https";
 import * as path from "path";
 import type { ModelSelection, ServerMessage, ServiceStatus } from "../../shared/protocol";
 import type { LanguageMode } from "../../shared/i18n/languagePack";
+import type { AvatarModelInfo } from "../../shared/avatar/modelCatalog";
 import { ConfigManager } from "../config/ConfigManager";
 import { ConversationPipeline } from "../conversation/ConversationPipeline";
 import { Logger } from "../core/logger";
 import { AudioIO, LanguageModel, SpeechToText, TextToSpeech } from "../core/ports";
 import { CharacterService } from "../services/CharacterService";
-import { AVATAR_MODEL_DIRS } from "../services/avatarCatalog";
+import { AVATAR_MODEL_DIRS, listAvatarModels } from "../services/avatarCatalog";
 import { createApiRouter } from "./ApiRouter";
+import { buildAvatarPayload } from "./avatarPayload";
 import { ServiceMonitor } from "./ServiceMonitor";
 import { WsHub } from "./WsHub";
 
@@ -38,6 +40,8 @@ export interface AppServerDeps {
   frontendDirs: string[];
   /** ブラウザ再生の完了通知を受け取る先（P1 で WsPlaybackSink を渡す） */
   playbackAck?: { resolveDone(utteranceId: string): void };
+  /** RVC の事前ロード（モデル切替 API 用） */
+  voiceConversion?: { preload(): Promise<void> };
 }
 
 /** HTTP + WebSocket サーバー。DI されたサービス群を配線するだけの薄い層。 */
@@ -52,6 +56,9 @@ export class AppServer {
   /** 言語切り替えの検出用（config.onChange の購読） */
   private lastLanguage: LanguageMode = "ja";
   private offConfig: (() => void) | null = null;
+  /** アバター設定の変化検出用 */
+  private lastAvatar = "";
+  private offAvatar: (() => void) | null = null;
 
   constructor(private readonly deps: AppServerDeps) {
     this.logger = deps.logger ?? new Logger("Server");
@@ -78,6 +85,7 @@ export class AppServer {
         serviceMonitor: this.services,
         version: deps.version,
         startedAt: this.startedAt,
+        voiceConversion: deps.voiceConversion,
       })
     );
 
@@ -206,6 +214,16 @@ export class AppServer {
     });
   }
 
+  /** アバターのモデル候補（失敗しても配信は続ける） */
+  private avatarModels(): AvatarModelInfo[] {
+    try {
+      return listAvatarModels(this.deps.config.rootDir);
+    } catch (error) {
+      this.logger.warn("アバターモデルの列挙に失敗しました", error);
+      return [];
+    }
+  }
+
   async start(): Promise<void> {
     this.services.start();
 
@@ -240,6 +258,26 @@ export class AppServer {
       });
     });
 
+    // Live2D の切替は全クライアントへ配る（再接続なしで再マウントする）
+    this.lastAvatar = JSON.stringify(this.deps.config.getAvatar());
+    this.offAvatar = this.deps.config.onChange(() => {
+      const signature = JSON.stringify(this.deps.config.getAvatar());
+      if (signature === this.lastAvatar) {
+        return;
+      }
+      this.lastAvatar = signature;
+      setImmediate(() => {
+        try {
+          this.broadcast({
+            type: "avatar_config",
+            avatar: buildAvatarPayload(this.deps.config.getAvatar(), this.avatarModels()),
+          });
+        } catch (error) {
+          this.logger.error("アバター設定の通知に失敗しました", error);
+        }
+      });
+    });
+
     await new Promise<void>((resolve, reject) => {
       const onError = (error: Error): void => {
         this.server.removeListener("listening", onListening);
@@ -268,6 +306,8 @@ export class AppServer {
     this.services.stop();
     this.offConfig?.();
     this.offConfig = null;
+    this.offAvatar?.();
+    this.offAvatar = null;
     if (this.hub) {
       await this.hub.dispose();
       this.hub = null;

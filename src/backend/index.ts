@@ -118,6 +118,7 @@ async function main(): Promise<void> {
     host: serverCfg.host.trim() || undefined,
     frontendDirs: [path.join(rootDir, "dist", "frontend"), path.join(rootDir, "src", "frontend")],
     playbackAck: { resolveDone: (utteranceId) => browserPlayback.resolveDone(utteranceId) },
+    voiceConversion,
   });
   const server = appServer;
 

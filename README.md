@@ -243,8 +243,10 @@ index_rate = 0   # 0 は 0.75 の約 2 倍速い（1 秒音声で 250ms vs 535ms
 - キャラクター定義（`config/characters/*.toml`）の人格・応答ルール・口癖をプロンプトへ反映
 - Web GUI（レベルメーター、履歴同期、自動再接続）
 - REST API（設定の参照・部分更新・保存、履歴、ヘルスチェック、デバイス一覧、診断）
-- **設定メニュー（ハンバーガーメニューの ⚙️ モデル設定）**: **LLM モデル**（Ollama の導入済み一覧）と
-  **STT のエンジン／モデル**（whisper の `*.bin` / sherpa のモデル一式）を切り替えられる。再起動不要（次の発話から有効）
+- **設定メニュー（ハンバーガーメニュー）**: **LLM モデル**（Ollama の導入済み一覧）、
+  **STT のエンジン／モデル**（whisper の `*.bin` / sherpa のモデル一式）、
+  **Live2D モデル**（`Live2DModels/` / `live2d-models/`）、**声（RVC）**（`models/*.pth`）を切り替えられる。
+  再起動不要（Live2D は即時、RVC・LLM・STT は次の発話から有効）
 - **診断パネル（ハンバーガーメニューの「診断」 / `GET /api/diagnostics`）**: 状態・サービス疎通・破棄の内訳（幻聴/短断片/エコー/繰り返し）・
   直近の破棄理由・録音結果・VAD しきい値を 1 箇所で確認できる
 - レベル付きロガー（コンソール + `logs/app.log`）
@@ -326,23 +328,30 @@ sherpa_provider = "cpu"
 実測（この PC / VOICEVOX の日本語音声）: sherpa-onnx は **222〜420ms / 発話**（whisper.cpp + CUDA q5_0 は約 1.5〜3.5 秒）。
 詳細と他エンジンの比較は [docs/ASR_OPTIONS.md](docs/ASR_OPTIONS.md) を参照してください。
 
-### ハンバーガーメニューから切り替える（⚙️ モデル設定）
+### ハンバーガーメニューから切り替える（見た目・声 / ⚙️ モデル設定）
 
-☰ でドロワーを開き、**⚙️ モデル設定** を開くと、次の項目を切り替えられます（変更は即保存され `config/settings.toml` に書き込まれます）。
+☰ でドロワーを開き、**見た目・声**（Live2D / RVC）または **⚙️ モデル設定**（LLM / 音声認識）を開くと、次の項目を切り替えられます（変更は即保存され `config/settings.toml` に書き込まれます）。
 
 | 項目 | 切り替え内容 | 反映タイミング |
 |---|---|---|
 | LLM | Ollama に導入済みのモデル（`GET /api/models` が `ollama list` 相当を返す） | 次の発話から（再起動不要） |
 | 音声認識 | エンジン（whisper.cpp / sherpa-onnx）とモデル（`models/*.bin` / sherpa のモデル一式） | 次の発話から（STT 実装を差し替え） |
+| Live2D | `Live2DModels/` / `live2d-models/` のモデル（`GET /api/models` の `avatar`） | 即時（全タブへ `avatar_config` を配信） |
+| 声（RVC） | `models/*.pth`（index は自動ペアリング。`GET /api/models` の `rvc`） | 次の発話から（RVC ワーカーへ事前ロード） |
 | 言語 | ハンバーガーメニューの `日本語 / English`（`PATCH /api/config` の `conversation.language`） | 次の発話から（STT・プロンプト・TTS を再構成） |
 
-- 一覧は `GET /api/models`、切替は `PUT /api/models/llm` / `PUT /api/models/stt`
+- 一覧は `GET /api/models`、切替は `PUT /api/models/{llm,stt,avatar,rvc}`
 - 言語の切替は**応答中（録音・認識・生成・読み上げ）は受け付けない**（途中で切り替えると声が混ざるため。停止してから切り替える）
 - **LLM の切り替えは 20〜60 秒かかることがあります**（Ollama がモデルを VRAM に読み込むため）。
   切り替え時に事前読み込みを行い、完了後に「読み込み◯秒」と表示します（`llm.model_load_timeout_seconds` 既定 180 秒）
 - 存在しないモデルは **400 で拒否**されます（`ollama pull <model>` / `scripts\setup-sherpa.ps1` の案内が画面に出ます）
 - 切替後に STT が 🔴 のままなら、`models/` のパスか `sherpa-onnx-node` の導入（`npm install sherpa-onnx-node`）を確認してください
 - 進行中の発話は切り替え前の設定で処理され、完了後に新しい設定が使われます
+- Live2D は `PUT /api/models/avatar`、RVC は `PUT /api/models/rvc` で切り替えます。どちらも `config/settings.toml` に保存されます
+- `.pth` を選ぶと index は `<name>.index` → `<name>_v2.index` → `<name>*.index` の順で自動的に決まります。index が無くても動作します（`index_rate` は効きません）
+- Live2D の読み込みに失敗したモデル（moc3 v6 など）は CSS 立ち絵へフォールバックし、トーストで知らせます
+- RVC ワーカーが停止していても設定は保存され、次の発話では素の声で読み上げます
+- RVC 切替直後の最初の発話は、RVC の準備（ウォームアップ）のため遅くなることがあります
 
 主な項目:
 
@@ -388,7 +397,7 @@ port = 8080
 ```powershell
 npm run verify         # typecheck → test → build をまとめて実行（作業後はこれ 1 本）
 npm run typecheck      # 型チェック（backend）
-npm test               # ユニット/結合テスト（node:test, 315 ケース）
+npm test               # ユニット/結合テスト（node:test, 343 ケース）
 npm run clean:tests    # dist-test の削除（pretest から自動実行）
 npm run config:default # schema.ts の既定値を settings.default.toml へ同期（コメントは保持）
 npm run smoke          # 起動中サーバーの疎通確認
@@ -462,7 +471,7 @@ logs/                          # app.log（実行ログ）
 | バージインしない | `conversation.barge_in_enabled`, `barge_in_min_score`（既定 0.08） |
 | UI の変更（色・背景など）が反映されない | `dist/` は gitignore のため `git pull` では更新されません。アプリを再起動してください（`start.bat` / `npm start` が自動で再ビルドします）。改善しない場合は `npm run build` を実行してブラウザを再読み込み |
 | 停止したのに音が鳴る | ブラウザ再生は `AudioPlayer`、サーバー再生は `PlaybackProcess` が停止後の音声・プロセスを捨てます。古いビルドが残っていないか `npm run build` を確認してください |
-| 設定が効かない | ハンバーガーメニューの「⚙️ モデル設定」で切り替えたモデルは即時反映（次の発話から）。手で `settings.toml` を編集した場合は `POST /api/config/reload` または再起動 |
+| 設定が効かない | ハンバーガーメニューの「⚙️ モデル設定」/「見た目・声」で切り替えたモデルは即時反映（Live2D は即時、RVC・STT・LLM は次の発話から）。手で `settings.toml` を編集した場合は `POST /api/config/reload` または再起動 |
 | モデルを切り替えたら STT が 🔴 のまま | `models/` のパス、`whisper.cpp/main.exe` の有無、`npm install sherpa-onnx-node` を確認。`logs/app.log` に「STT を再構成しました」が出ているか確認 |
 | LLM のモデルを切り替えられない | Ollama に未導入のモデルは 400 で拒否されます。`ollama pull <model>` を実行してから選び直してください |
 | LLM を切り替えるとタイムアウトする／切り替えが終わらない | モデルの読み込みが遅い環境です。`llm.model_load_timeout_seconds`（既定 180 秒）を増やすか、より小さいモデルを選んでください。`ollama ps` で `size_vram`（VRAM に載っているか）を確認 |

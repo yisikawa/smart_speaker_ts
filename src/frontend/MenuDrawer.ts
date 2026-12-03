@@ -11,6 +11,12 @@ export class MenuDrawer {
   private readonly backdrop = must<HTMLElement>("menuBackdrop");
   private open = false;
   private lastFocused: HTMLElement | null = null;
+  private openHandler: (() => void) | null = null;
+
+  /** ドロワーを開いたときの処理（初回のモデル一覧取得など） */
+  onOpen(handler: () => void): void {
+    this.openHandler = handler;
+  }
 
   bind(): void {
     this.btnMenu.addEventListener("click", () => this.toggle());
@@ -66,6 +72,7 @@ export class MenuDrawer {
     this.drawer.setAttribute("aria-hidden", "false");
     this.btnMenu.setAttribute("aria-expanded", "true");
     this.btnClose.focus();
+    this.openHandler?.();
   }
 
   private trapFocus(event: KeyboardEvent): void {

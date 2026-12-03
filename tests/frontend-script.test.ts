@@ -142,6 +142,9 @@ const ELEMENT_IDS = [
   "btnMenuClose",
   "menuDrawer",
   "menuBackdrop",
+  "avatarModel",
+  "voiceModel",
+  "characterModelNote",
 ];
 
 interface FetchCall {
@@ -166,6 +169,44 @@ const CATALOG = {
     sherpa: [{ dir: "models/sherpa-ctc", label: "sherpa-ctc", suggestedModelType: "nemo_ctc" }],
   },
   llm: { model: "llama3.2:1b", models: ["llama3.2:1b", "gemma4:e2b-it-qat"], available: true },
+  rvc: {
+    enabled: true,
+    current: { modelPath: "models/imadaMio.pth", indexPath: "models/imadaMio_v2.index" },
+    models: [
+      {
+        path: "models/imadaMio.pth",
+        indexPath: "models/imadaMio_v2.index",
+        label: "imadaMio",
+        sizeBytes: 1024,
+      },
+      {
+        path: "models/sachiyo-voice.pth",
+        indexPath: "models/sachiyo-voice_v2.index",
+        label: "sachiyo-voice",
+        sizeBytes: 2048,
+      },
+    ],
+  },
+  avatar: {
+    enabled: true,
+    current: "Live2DModels/hiyori_vts/hiyori.model3.json",
+    models: [
+      {
+        path: "Live2DModels/hiyori_vts/hiyori.model3.json",
+        url: "/Live2DModels/hiyori_vts/hiyori.model3.json",
+        label: "hiyori_vts",
+        expressions: [],
+        motions: ["Idle", "M01"],
+      },
+      {
+        path: "Live2DModels/sachii_face2/sachii_face2.model3.json",
+        url: "/Live2DModels/sachii_face2/sachii_face2.model3.json",
+        label: "sachii_face2",
+        expressions: [],
+        motions: [],
+      },
+    ],
+  },
 };
 
 /** PUT /api/models/* の応答（画面は warnings と services だけを見る） */
@@ -572,4 +613,104 @@ test("index.html は ELEMENT_IDS のすべての id を持つ", () => {
   );
   const missing = ELEMENT_IDS.filter((id) => !html.includes(`id="${id}"`));
   assert.deepEqual(missing, [], `index.html に無い id: ${missing.join(", ")}`);
+});
+
+test("ドロワーを開くと Live2D / RVC の現在値がセレクトへ入る", async () => {
+  const { elements, ws, fetchCalls } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+
+  elements.get("btnMenu")!.trigger("click");
+  await flush();
+  await flush();
+
+  assert.equal(
+    fetchCalls.some((call) => call.method === "GET" && call.path === "/api/models"),
+    true,
+    "一覧はドロワーを開いたときに取得する"
+  );
+  assert.equal(elements.get("avatarModel")!.value, CATALOG.avatar.current);
+  assert.equal(elements.get("voiceModel")!.value, CATALOG.rvc.current.modelPath);
+});
+
+test("Live2D の変更で PUT /api/models/avatar が送られる", async () => {
+  const { elements, ws, fetchCalls } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  elements.get("btnMenu")!.trigger("click");
+  await flush();
+
+  elements.get("avatarModel")!.value =
+    "Live2DModels/sachii_face2/sachii_face2.model3.json";
+  elements.get("avatarModel")!.trigger("change");
+  await flush();
+  await flush();
+
+  const put = fetchCalls.find(
+    (call) => call.method === "PUT" && call.path === "/api/models/avatar"
+  );
+  assert.deepEqual(put?.body, {
+    enabled: true,
+    modelPath: "Live2DModels/sachii_face2/sachii_face2.model3.json",
+  });
+});
+
+test("（表示しない）を選ぶと enabled=false が送られる", async () => {
+  const { elements, ws, fetchCalls } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  elements.get("btnMenu")!.trigger("click");
+  await flush();
+
+  elements.get("avatarModel")!.value = "";
+  elements.get("avatarModel")!.trigger("change");
+  await flush();
+  await flush();
+
+  const put = fetchCalls.find(
+    (call) => call.method === "PUT" && call.path === "/api/models/avatar"
+  );
+  assert.deepEqual(put?.body, { enabled: false });
+});
+
+test("声（RVC）の変更で PUT /api/models/rvc が送られる", async () => {
+  const { elements, ws, fetchCalls } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  elements.get("btnMenu")!.trigger("click");
+  await flush();
+
+  elements.get("voiceModel")!.value = "models/sachiyo-voice.pth";
+  elements.get("voiceModel")!.trigger("change");
+  await flush();
+  await flush();
+
+  const put = fetchCalls.find(
+    (call) => call.method === "PUT" && call.path === "/api/models/rvc"
+  );
+  assert.deepEqual(put?.body, {
+    enabled: true,
+    modelPath: "models/sachiyo-voice.pth",
+  });
+});
+
+test("avatar_config を受信するとアバターを再マウントする", async () => {
+  const { elements, ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  await flush(); // hello の sprite マウントを完了させる
+
+  const stage = elements.get("stage")!;
+  const before = stage.children.length;
+  assert.ok(before > 0, "hello で立ち絵がマウントされている");
+
+  ws?.onmessage?.({
+    data: JSON.stringify({
+      type: "avatar_config",
+      avatar: { ...HELLO.avatar, renderer: "sprite", modelUrl: "" },
+    }),
+  });
+  await flush();
+
+  assert.equal(stage.children.length, before + 1, "再マウントで新しい立ち絵が追加される");
 });

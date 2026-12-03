@@ -651,6 +651,10 @@ TurnRunner ── meta（utteranceId / text / volumes / sliceMs / durationMs）�
   既定の対応は happy→M05 / angry→M03 / sad→M04 / surprised→M01 / shy→M07 / thinking→M09
   （`schema.ts` と `config/settings.default.toml`）。モーションは `tts_audio` を受けた
   ブラウザ再生（`audio.playback_target = "browser"`）でのみ動き、サーバー再生には無い。
+- Live2D / RVC のモデル切替はハンバーガーメニューの「見た目・声」から行う。
+  Live2D は `PUT /api/models/avatar` → `AppServer` が `avatar_config` を全クライアントへ配信し、
+  `AvatarStage` が世代番号付きで再マウントする。RVC は `PUT /api/models/rvc` →
+  `tts.voice_conversion` を保存し、`.pth` から index を自動ペアリングする（`models/` 配下のみ）。
 
 ### 13.4 文単位ストリーミング（P2）
 

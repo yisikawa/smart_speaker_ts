@@ -18,7 +18,7 @@
 | 目的 | コマンド |
 |---|---|
 | ビルド | `npm run build`（clean → backend tsc → frontend 型チェック → 静的コピー + esbuild バンドル） |
-| テスト | `npm test`（`node:test` / 315 件 / `--test-timeout=30000`） |
+| テスト | `npm test`（`node:test` / 343 件 / `--test-timeout=30000`） |
 | 型のみ | `npm run typecheck` |
 | まとめて検証 | `npm run verify`（typecheck → test → build。**作業後はこれ 1 本**） |
 | テスト成果物の掃除 | `npm run clean:tests`（`dist-test` を削除。`pretest` から自動実行） |
@@ -241,6 +241,13 @@ src/backend/index.ts                                ← Composition Root（DI �
     - `quit.bat /all` は手動起動分も含めて GPT-SoVITS / RVC ワーカー / VOICEVOX を停止する
     - 状態ファイルは gitignore 対象。タイムアウトは `START_ALL_TIMEOUT`（既定 180 秒）
 
+12-23. **Live2D / RVC のモデル切替は `PUT /api/models/{avatar,rvc}`**
+    - Live2D は `AppServer` が `avatar` 設定の変化を検知して `avatar_config` を全クライアントへ配信する。
+      `AvatarStage.mount()` は世代番号を持ち、連続切替で古いマウントを破棄する。`?mode=chat` では `none`。
+    - RVC は `.pth` だけを選ばせ、`<name>.index` → `<name>_v2.index` → `<name>*.index` の順で自動ペアリングする。
+      `models/` 外の `.pth` は 400 で拒否する。切替後の事前ロードは `VoiceConversionService.preload()`（5 秒タイムアウト、失敗は警告）。ウォームアップは待たない（切替直後の初回発話は遅くなることがある）。
+    - 既存キーのみ使う（`avatar.enabled/model_path`、`tts.voice_conversion.*`）。新規設定キーは無い。
+
 13. **VAD のしきい値は「較正」で決まる**
     - 較正（既定 0.5 秒）は**中央値**を使い、`silence_threshold × 1.5` を超える音は「発話・物音」として学習しない
     - 相対しきい値は `silence_threshold_max`（既定 0.06）でクランプする
@@ -338,6 +345,9 @@ src/backend/index.ts                                ← Composition Root（DI �
   （残りは実画面の目視）。**英語モードの人格は「日本にいる英語教師」**（`config/characters/sakura.en.toml`）。
   **RVC（`[tts.voice_conversion]`）は実装済み**（12-17。既定 ON・`index_rate=0`）。
   残りは実画面での口パクと初声の体感確認
+- **Live2D / 声（RVC）のモデル切替（2026-12-03）**: ハンバーガーメニューの「見た目・声」から選択。
+  Live2D は `avatar_config` で全タブへ即時配信、RVC は `.pth` を選ぶと index を自動ペアリング。
+  設定は `settings.toml` に保存（既存キーのみ）
 - **残作業のバックログは `docs/TODO.md` に集約**（優先度・受け入れ条件・見積つき）。作業を終えたら同ファイルから削除し、
   この節と README を更新する。
 

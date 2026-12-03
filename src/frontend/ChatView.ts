@@ -53,6 +53,9 @@ export class ChatView {
   readonly sttModelType = must<HTMLSelectElement>("sttModelType");
   readonly llmModel = must<HTMLSelectElement>("llmModel");
   readonly settingsNote = must<HTMLElement>("settingsNote");
+  readonly avatarModel = must<HTMLSelectElement>("avatarModel");
+  readonly voiceModel = must<HTMLSelectElement>("voiceModel");
+  readonly characterModelNote = must<HTMLElement>("characterModelNote");
 
   /** 表示名（hello で受け取る） */
   setNames(assistant: string, user: string): void {
@@ -230,6 +233,12 @@ export class ChatView {
   setSettingsNote(text: string | null): void {
     this.settingsNote.textContent = text ?? "";
     this.settingsNote.className = text ? "settings-note" : "settings-note hidden";
+  }
+
+  /** 「見た目・声」の補足・警告（null で非表示） */
+  setCharacterModelNote(text: string | null): void {
+    this.characterModelNote.textContent = text ?? "";
+    this.characterModelNote.className = text ? "settings-note" : "settings-note hidden";
   }
 
   private createBubble(

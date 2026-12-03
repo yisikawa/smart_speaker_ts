@@ -149,6 +149,16 @@ export interface WhisperModelOption {
   sizeBytes: number;
 }
 
+/** RVC モデル候補（models/*.pth） */
+export interface RvcModelOption {
+  /** 設定へ保存するパス（プロジェクトルート基準・`/` 区切り） */
+  path: string;
+  /** 自動ペアリングで見つかった index（無ければ空文字） */
+  indexPath: string;
+  label: string;
+  sizeBytes: number;
+}
+
 /** sherpa-onnx のモデル候補（tokens.txt を含むディレクトリ） */
 export interface SherpaModelOption {
   /** 設定へ保存するディレクトリ（プロジェクトルート基準） */
@@ -178,6 +188,16 @@ export interface ModelCatalog {
     models: string[];
     /** Ollama に接続できたか */
     available: boolean;
+  };
+  rvc: {
+    enabled: boolean;
+    current: { modelPath: string; indexPath: string };
+    models: RvcModelOption[];
+  };
+  avatar: {
+    enabled: boolean;
+    current: string;
+    models: AvatarModelInfo[];
   };
 }
 
@@ -265,6 +285,7 @@ export type ServerMessage =
   | { type: "state"; state: AssistantState }
   | { type: "history"; messages: ChatMessage[] }
   | LanguagePayload
+  | { type: "avatar_config"; avatar: AvatarConfigPayload }
   | { type: "error"; message: string }
   | { type: "pong" };
 
