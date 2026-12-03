@@ -7,6 +7,7 @@ import type {
   ModelCatalog,
   ModelUpdateResult,
 } from "../../shared/protocol";
+import { toUrlPath } from "../../shared/avatar/modelCatalog";
 import { isSherpaModelType } from "../../shared/stt/modelTypes";
 import { ConfigManager } from "../config/ConfigManager";
 import { AppConfig, DeepPartial, STTConfig } from "../config/schema";
@@ -16,16 +17,37 @@ import { AudioIO, LanguageModel } from "../core/ports";
 import { CharacterService } from "../services/CharacterService";
 import { listAvatarModels } from "../services/avatarCatalog";
 import {
+  listRvcModels,
   listSherpaModels,
   listWhisperModels,
   llmModelMissingMessage,
   pickLlmModel,
+  pickRvcIndex,
 } from "../services/modelCatalog";
 import { ServiceMonitor } from "./ServiceMonitor";
 
 /** 設定へ保存するパスは `/` 区切りに統一する（TOML の可読性） */
 function toConfigPath(value: string): string {
   return value.replace(/\\/g, "/");
+}
+
+/** `target` が `dir` の実体パス配下にあるか（シンボリックリンク経由の脱出も防ぐ） */
+function isInsideDir(dir: string, target: string): boolean {
+  let dirReal: string;
+  let targetReal: string;
+  try {
+    dirReal = fs.realpathSync(dir);
+    targetReal = fs.realpathSync(target);
+  } catch {
+    return false;
+  }
+  const relative = path.relative(dirReal, targetReal);
+  return (
+    relative !== "" &&
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
 }
 
 export interface ApiDeps {
@@ -39,6 +61,8 @@ export interface ApiDeps {
   serviceMonitor: ServiceMonitor;
   version: string;
   startedAt: number;
+  /** RVC の事前ロード（未指定なら呼ばない。テスト用） */
+  voiceConversion?: { preload(): Promise<void> };
 }
 
 function asyncHandler(handler: (req: Request, res: Response) => Promise<void>): RequestHandler {
@@ -157,6 +181,8 @@ export function createApiRouter(deps: ApiDeps): Router {
     asyncHandler(async (_req, res) => {
       const sttConfig = deps.config.getSTT();
       const modelsDir = deps.config.resolvePath("models");
+      const ttsConfig = deps.config.getTTS();
+      const avatarConfig = deps.config.getAvatar();
 
       let llmModels: string[] = [];
       let llmAvailable = false;
@@ -182,6 +208,19 @@ export function createApiRouter(deps: ApiDeps): Router {
           model: deps.config.getLLM().model,
           models: llmModels,
           available: llmAvailable,
+        },
+        rvc: {
+          enabled: ttsConfig.voice_conversion.enabled,
+          current: {
+            modelPath: ttsConfig.voice_conversion.model_path,
+            indexPath: ttsConfig.voice_conversion.index_path,
+          },
+          models: listRvcModels(modelsDir),
+        },
+        avatar: {
+          enabled: avatarConfig.enabled,
+          current: avatarConfig.model_path,
+          models: listAvatarModels(deps.config.rootDir),
         },
       };
       res.json(catalog);
@@ -323,6 +362,157 @@ export function createApiRouter(deps: ApiDeps): Router {
         warnings,
         services,
         message: `音声認識を ${label} に切り替えました（次の発話から有効）`,
+      };
+      logger.info(result.message);
+      res.json(result);
+    })
+  );
+
+  /**
+   * Live2D モデルの切り替え。
+   * 一覧（`listAvatarModels`）に一致するパスだけ許可する。
+   */
+  router.put("/models/avatar", (req, res) => {
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") {
+      res.status(400).json({ error: "enabled は true / false を指定してください" });
+      return;
+    }
+
+    if (!enabled) {
+      deps.config.update({ avatar: { enabled: false } });
+      const result: ModelUpdateResult = {
+        ok: true,
+        warnings: [...deps.config.getWarnings()],
+        services: deps.serviceMonitor.current,
+        message: "Live2D の表示を止めました",
+      };
+      logger.info(result.message);
+      res.json(result);
+      return;
+    }
+
+    const current = deps.config.getAvatar();
+    const requested =
+      typeof req.body?.modelPath === "string" && req.body.modelPath.trim()
+        ? req.body.modelPath.trim()
+        : current.model_path;
+    const normalized = toUrlPath(requested);
+    const matched = listAvatarModels(deps.config.rootDir).find(
+      (model) => model.path === normalized
+    );
+    if (!matched) {
+      res.status(400).json({
+        error: `Live2D モデルが見つかりません: ${requested || "(未設定)"}（Live2DModels/ を確認してください）`,
+      });
+      return;
+    }
+
+    deps.config.update({ avatar: { enabled: true, model_path: matched.path } });
+    const result: ModelUpdateResult = {
+      ok: true,
+      warnings: [...deps.config.getWarnings()],
+      services: deps.serviceMonitor.current,
+      message: `見た目を ${matched.label} に切り替えました`,
+    };
+    logger.info(result.message);
+    res.json(result);
+  });
+
+  /**
+   * RVC モデルの切り替え。
+   * `.pth` だけを選ばせ、index は自動ペアリングする。`models/` 配下だけ許可する。
+   */
+  router.put(
+    "/models/rvc",
+    asyncHandler(async (req, res) => {
+      const enabled = req.body?.enabled;
+      if (typeof enabled !== "boolean") {
+        res.status(400).json({ error: "enabled は true / false を指定してください" });
+        return;
+      }
+
+      if (!enabled) {
+        deps.config.update({ tts: { voice_conversion: { enabled: false } } });
+        const services = await deps.serviceMonitor.refresh();
+        const result: ModelUpdateResult = {
+          ok: true,
+          warnings: [...deps.config.getWarnings()],
+          services,
+          message: "声質変換をオフにしました",
+        };
+        logger.info(result.message);
+        res.json(result);
+        return;
+      }
+
+      const current = deps.config.getTTS().voice_conversion;
+      const requested =
+        typeof req.body?.modelPath === "string" && req.body.modelPath.trim()
+          ? req.body.modelPath.trim()
+          : current.model_path;
+      if (!requested) {
+        res.status(400).json({ error: "modelPath は必須です（models/*.pth を指定してください）" });
+        return;
+      }
+      if (!/\.pth$/i.test(requested)) {
+        res.status(400).json({ error: `RVC モデルは .pth を指定してください: ${requested}` });
+        return;
+      }
+
+      const modelsDir = deps.config.resolvePath("models");
+      const absolute = deps.config.resolvePath(requested);
+      if (!fs.existsSync(absolute)) {
+        res.status(400).json({ error: `RVC モデルが見つかりません: ${requested}` });
+        return;
+      }
+      if (!fs.existsSync(modelsDir) || !isInsideDir(modelsDir, absolute)) {
+        res.status(400).json({ error: `RVC モデルは models/ 配下に置いてください: ${requested}` });
+        return;
+      }
+
+      const indexNames = fs
+        .readdirSync(modelsDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && /\.index$/i.test(entry.name))
+        .map((entry) => entry.name);
+      const paired = pickRvcIndex(path.basename(absolute), indexNames);
+      const modelPath = toConfigPath(path.relative(deps.config.rootDir, absolute));
+      const indexPath = paired
+        ? toConfigPath(path.relative(deps.config.rootDir, path.join(modelsDir, paired)))
+        : "";
+
+      deps.config.update({
+        tts: {
+          voice_conversion: { enabled: true, model_path: modelPath, index_path: indexPath },
+        },
+      });
+
+      const warnings = [...deps.config.getWarnings()];
+      if (!paired) {
+        warnings.push("index が見つかりません（index_rate は効きません）");
+      }
+      if (deps.pipeline.isBusy) {
+        warnings.push("進行中の読み上げの途中から新しい声になる場合があります");
+      }
+      if (deps.voiceConversion) {
+        try {
+          await deps.voiceConversion.preload();
+        } catch (error) {
+          warnings.push(
+            `RVC ワーカーの事前ロードに失敗しました（次の発話で再試行します）: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+        }
+      }
+
+      const services = await deps.serviceMonitor.refresh();
+      const label = path.basename(absolute).replace(/\.pth$/i, "");
+      const result: ModelUpdateResult = {
+        ok: true,
+        warnings,
+        services,
+        message: `声を ${label} に切り替えました（次の発話から。切替直後の最初の発話は準備のため遅くなることがあります）`,
       };
       logger.info(result.message);
       res.json(result);

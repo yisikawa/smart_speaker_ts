@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  listRvcModels,
   listSherpaModels,
   listWhisperModels,
   llmModelMissingMessage,
   pickLlmModel,
+  pickRvcIndex,
   suggestSherpaModelType,
 } from "../src/backend/services/modelCatalog";
 import { createTempDir } from "./helpers/project";
@@ -20,6 +22,13 @@ function createModelsDir(): { dir: string; modelsDir: string; cleanup: () => voi
   fs.writeFileSync(path.join(modelsDir, "ggml-large-v3-turbo-q5_0.bin"), Buffer.alloc(1024));
   fs.writeFileSync(path.join(modelsDir, "ggml-large-v3-turbo.bin"), Buffer.alloc(2048));
   fs.writeFileSync(path.join(modelsDir, "notes.txt"), "メモ");
+
+  // RVC（.pth と index）
+  fs.writeFileSync(path.join(modelsDir, "imadaMio.pth"), Buffer.alloc(4096));
+  fs.writeFileSync(path.join(modelsDir, "imadaMio_v2.index"), Buffer.alloc(128));
+  fs.writeFileSync(path.join(modelsDir, "guanguanV1.pth"), Buffer.alloc(2048));
+  fs.writeFileSync(path.join(modelsDir, "guanguanV1.index"), Buffer.alloc(64));
+  fs.writeFileSync(path.join(modelsDir, "noindex.pth"), Buffer.alloc(1024));
 
   // NeMo CTC（単一 model.onnx）
   const ctcDir = path.join(modelsDir, "sherpa-ctc");
@@ -111,4 +120,39 @@ test("llmModelMissingMessage は ollama pull と導入済み一覧を案内す�
   const message = llmModelMissingMessage(["llama3.2:1b"], "gemma4");
   assert.match(message, /ollama pull gemma4/);
   assert.match(message, /llama3\.2:1b/);
+});
+
+test("pickRvcIndex は完全一致 → _v2 → 前方一致の順で index を選ぶ", () => {
+  assert.equal(pickRvcIndex("imadaMio.pth", ["imadaMio_v2.index"]), "imadaMio_v2.index");
+  assert.equal(pickRvcIndex("voice.pth", ["voice_v2.index", "voice.index"]), "voice.index");
+  assert.equal(pickRvcIndex("voice.pth", ["voice_custom.index", "voice_alt.index"]), "voice_alt.index");
+  assert.equal(pickRvcIndex("voice.pth", ["other.index"]), "");
+  assert.equal(pickRvcIndex("VOICE.PTH", ["voice_V2.INDEX"]), "voice_V2.INDEX");
+});
+
+test("listRvcModels は .pth を列挙し、index を自動ペアリングする", () => {
+  const { modelsDir, cleanup } = createModelsDir();
+  try {
+    const models = listRvcModels(modelsDir);
+    assert.deepEqual(
+      models.map((model) => model.path),
+      ["models/guanguanV1.pth", "models/imadaMio.pth", "models/noindex.pth"]
+    );
+    assert.equal(models[0].indexPath, "models/guanguanV1.index");
+    assert.equal(models[1].indexPath, "models/imadaMio_v2.index");
+    assert.equal(models[2].indexPath, "");
+    assert.equal(models[1].sizeBytes, 4096);
+    assert.equal(models[1].label, "imadaMio");
+  } finally {
+    cleanup();
+  }
+});
+
+test("listRvcModels は存在しないディレクトリでも空を返す", () => {
+  const { dir, cleanup } = createModelsDir();
+  try {
+    assert.deepEqual(listRvcModels(path.join(dir, "none")), []);
+  } finally {
+    cleanup();
+  }
 });

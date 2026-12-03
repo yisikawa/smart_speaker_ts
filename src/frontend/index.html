@@ -57,6 +57,19 @@
       </section>
 
       <section class="menu-section">
+        <h2>見た目・声</h2>
+        <div class="settings-row">
+          <label for="avatarModel">Live2D</label>
+          <select id="avatarModel" aria-label="Live2D モデル"></select>
+        </div>
+        <div class="settings-row">
+          <label for="voiceModel">声（RVC）</label>
+          <select id="voiceModel" aria-label="声質変換モデル"></select>
+        </div>
+        <div id="characterModelNote" class="settings-note hidden"></div>
+      </section>
+
+      <section class="menu-section">
         <button id="btnSettings" class="btn btn-ghost" aria-expanded="false"
                 aria-controls="settingsPanel">⚙️ モデル設定</button>
         <section id="settingsPanel" class="settings hidden" aria-label="モデル設定">

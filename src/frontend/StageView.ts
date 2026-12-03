@@ -1,5 +1,6 @@
 import type { AvatarConfigPayload } from "../shared/protocol";
 import type { StageOptions } from "../shared/ui/stageMode";
+import type { AvatarRendererName } from "./avatar/AvatarStage";
 import { AvatarStage } from "./avatar/AvatarStage";
 import { must } from "./dom";
 
@@ -40,16 +41,17 @@ export class StageView {
     );
   }
 
-  async mountAvatar(config: AvatarConfigPayload): Promise<void> {
+  async mountAvatar(config: AvatarConfigPayload): Promise<AvatarRendererName> {
     this.stageEl.style.setProperty?.("--stage-background", toBackground(config.background));
     // チャットのみの表示ではアバターは見えないため、Live2D のランタイム（pixi）を読み込まない
     if (this.mode === "chat") {
-      return;
+      return "none";
     }
-    await this.avatar.mount(this.stageEl, config);
-    const empty = config.renderer === "none";
+    const used = await this.avatar.mount(this.stageEl, config);
+    const empty = used === "none";
     // studio は背景とキャラ情報を残す（アバター無しのフォールバック）
     this.stageEl.classList.toggle("hidden", empty && this.mode !== "studio");
+    return used;
   }
 
   setMouth(level: number): void {

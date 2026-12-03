@@ -27,6 +27,8 @@ export class VoiceConversionService {
       logger?: Logger;
       /** テストで差し替える（既定はグローバルの fetch） */
       fetchImpl?: typeof fetch;
+      /** 事前ロードのタイムアウト（既定 5000ms。テストで短縮する） */
+      preloadTimeoutMs?: number;
     }
   ) {
     this.logger = deps.logger ?? new Logger("RVC");
@@ -98,6 +100,31 @@ export class VoiceConversionService {
       this.logger.warn("声質変換に失敗したため元の音声で再生します", error);
       options.onError?.(error);
       return wav;
+    }
+  }
+
+  /**
+   * モデル切替後に RVC ワーカーへ事前ロードを指示する。
+   * ウォームアップは待たない（初回推論は次の発話時）。
+   */
+  async preload(): Promise<void> {
+    const cfg = this.deps.config.getTTS().voice_conversion;
+    if (!cfg.enabled || !cfg.endpoint.trim() || !cfg.model_path.trim()) {
+      return;
+    }
+    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    const response = await fetchImpl(`${cfg.endpoint.replace(/\/+$/, "")}/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: this.deps.config.resolvePath(cfg.model_path),
+        index: this.deps.config.resolvePath(cfg.index_path),
+      }),
+      signal: AbortSignal.timeout(this.deps.preloadTimeoutMs ?? 5000),
+    });
+    if (!response.ok) {
+      const detail = (await response.text().catch(() => "")).slice(0, 160);
+      throw new Error(`/model が ${response.status} を返しました: ${detail}`);
     }
   }
 }

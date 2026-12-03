@@ -1,6 +1,11 @@
 import * as fs from "fs";
 import * as path from "path";
-import type { SherpaModelOption, SherpaModelTypeName, WhisperModelOption } from "../../shared/protocol";
+import type {
+  RvcModelOption,
+  SherpaModelOption,
+  SherpaModelTypeName,
+  WhisperModelOption,
+} from "../../shared/protocol";
 
 /**
  * モデル候補の列挙と検証。
@@ -43,6 +48,47 @@ export function listWhisperModels(modelsDir: string, prefix = "models"): Whisper
       label: entry.name,
       sizeBytes: sizeOf(path.join(modelsDir, entry.name)),
     }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * `<name>.pth` に対応する index ファイル名を返す（無ければ空文字）。
+ * 優先順: `<name>.index` → `<name>_v2.index` → `<name>*.index`（名前順）。
+ */
+export function pickRvcIndex(modelFileName: string, indexFileNames: string[]): string {
+  const base = path.basename(modelFileName).replace(/\.pth$/i, "").toLowerCase();
+  const indexes = indexFileNames.filter((name) => /\.index$/i.test(name));
+  const exact = indexes.find((name) => name.toLowerCase() === `${base}.index`);
+  if (exact) {
+    return exact;
+  }
+  const v2 = indexes.find((name) => name.toLowerCase() === `${base}_v2.index`);
+  if (v2) {
+    return v2;
+  }
+  return (
+    indexes
+      .filter((name) => name.toLowerCase().startsWith(base) && name.toLowerCase().endsWith(".index"))
+      .sort((a, b) => a.localeCompare(b))[0] ?? ""
+  );
+}
+
+/** models/*.pth を列挙する（直下のみ。index は自動ペアリングする） */
+export function listRvcModels(modelsDir: string, prefix = "models"): RvcModelOption[] {
+  const files = readDir(modelsDir).filter((entry) => entry.isFile());
+  const indexNames = files.filter((entry) => /\.index$/i.test(entry.name)).map((entry) => entry.name);
+
+  return files
+    .filter((entry) => /\.pth$/i.test(entry.name))
+    .map((entry) => {
+      const index = pickRvcIndex(entry.name, indexNames);
+      return {
+        path: joinPrefix(prefix, entry.name),
+        indexPath: index ? joinPrefix(prefix, index) : "",
+        label: entry.name.replace(/\.pth$/i, ""),
+        sizeBytes: sizeOf(path.join(modelsDir, entry.name)),
+      };
+    })
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 

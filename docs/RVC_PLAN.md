@@ -141,19 +141,22 @@
 
 ### 4.1 モデル切替の仕様
 
+> **実装済み（2026-12-03）**: 画面の「見た目・声」から `.pth` を選べます。詳細は
+> `docs/superpowers/specs/2026-12-03-avatar-rvc-model-selection-design.md` を参照してください。
+
 **既定**: `tts.voice_conversion.enabled = true`（RVC を標準構成にする）。
 モデル未設定・ワーカー未起動なら**自動でスキップ**し、素の TTS の声で読む（警告 1 回）。
 
-`GET /api/models` に追加する `rvc`:
+`GET /api/models` に追加する `rvc`（パスはプロジェクトルートからの相対。`models/*.pth` を置く）:
 
 ```json
 {
   "rvc": {
     "enabled": true,
-    "current": { "modelPath": "D:\\LLMProjects\\RVCMultilingual\\models\\imadaMio.pth",
-                 "indexPath": "D:\\LLMProjects\\RVCMultilingual\\models\\imadaMio_v2.index" },
+    "current": { "modelPath": "models/imadaMio.pth",
+                 "indexPath": "models/imadaMio_v2.index" },
     "models": [
-      { "path": "...\\imadaMio.pth", "indexPath": "...\\imadaMio_v2.index", "label": "imadaMio", "sizeBytes": 55224320 }
+      { "path": "models/imadaMio.pth", "indexPath": "models/imadaMio_v2.index", "label": "imadaMio", "sizeBytes": 55224320 }
     ]
   }
 }
@@ -168,10 +171,12 @@
 - index は無くても動く（`index_rate` が効かなくなるだけ）。公開モデルは `.pth` だけのことも多い
 - **index を効かせたくないときは `index_rate = 0`** にする（ファイル指定では制御しない）
 
-**切替**: `PUT /api/models/rvc` `{ "modelPath": "...", "enabled": true }`
-→ `tts.voice_conversion.model_path` / `enabled` を保存し、ワーカーへ `POST /model` で再ロードを指示する。
-再ロードは 2.6 秒 + 再ウォームアップ（22.7 秒）なので、**画面は「読み込み中」を出して `/health` の
-`warm=true` を待つ**（次の発話から新しい声）。
+**切替**: `PUT /api/models/rvc` `{ "modelPath": "models/imadaMio.pth", "enabled": true }`
+→ `tts.voice_conversion.model_path` / `index_path` / `enabled` を保存し、`VoiceConversionService.preload()`
+がワーカーへ `POST ${endpoint}/model` を送って再ロードを指示する。
+事前ロードは**ウォームアップの完了を待たない**（`/health` の `warm=true` も待たない）ため、
+**切替直後の最初の発話は RVC の準備（ウォームアップ）のため遅くなることがある**。
+画面と API の応答メッセージでもその旨を知らせる（次の発話から新しい声）。
 
 
 ## 5. API 仕様（ワーカー）

@@ -216,3 +216,118 @@ test("index_rate / protect / pitch は RVC の仕様範囲へ補正され、警�
     project.cleanup();
   }
 });
+
+test("preload は /model に絶対パスを送る", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const server = await startStubServer((req, res, body) => {
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, "/model");
+    bodies.push(JSON.parse(body) as Record<string, unknown>);
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true, warm: false }));
+  });
+  const project = createTempProject({
+    patch: {
+      tts: {
+        voice_conversion: {
+          enabled: true,
+          endpoint: `http://127.0.0.1:${server.port}`,
+          model_path: "models/test.pth",
+          index_path: "models/test.index",
+        },
+      },
+    },
+  });
+  try {
+    const service = new VoiceConversionService({ config: project.config });
+    await service.preload();
+    assert.deepEqual(bodies, [
+      {
+        model: path.resolve(project.rootDir, "models/test.pth"),
+        index: path.resolve(project.rootDir, "models/test.index"),
+      },
+    ]);
+  } finally {
+    await server.close();
+    project.cleanup();
+  }
+});
+
+test("preload は無効時・endpoint 未設定時・モデル未設定時は通信しない", async () => {
+  const patches = [
+    { enabled: false, endpoint: "http://127.0.0.1:1", model_path: "models/test.pth" },
+    { enabled: true, endpoint: "", model_path: "models/test.pth" },
+    { enabled: true, endpoint: "http://127.0.0.1:1", model_path: "" },
+  ];
+  for (const patch of patches) {
+    const project = createTempProject({
+      patch: { tts: { voice_conversion: patch } },
+    });
+    try {
+      let called = false;
+      const service = new VoiceConversionService({
+        config: project.config,
+        fetchImpl: (async () => {
+          called = true;
+          throw new Error("呼ばれてはいけない");
+        }) as typeof fetch,
+      });
+      await service.preload();
+      assert.equal(called, false, JSON.stringify(patch));
+    } finally {
+      project.cleanup();
+    }
+  }
+});
+
+test("preload はワーカーが失敗したら throw する", async () => {
+  const server = await startStubServer((_req, res) => {
+    res.writeHead(500, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "boom" }));
+  });
+  const project = createTempProject({
+    patch: {
+      tts: {
+        voice_conversion: {
+          enabled: true,
+          endpoint: `http://127.0.0.1:${server.port}`,
+          model_path: "models/test.pth",
+        },
+      },
+    },
+  });
+  try {
+    const service = new VoiceConversionService({ config: project.config });
+    await assert.rejects(service.preload(), /\/model が 500/);
+  } finally {
+    await server.close();
+    project.cleanup();
+  }
+});
+
+test("preload はタイムアウトで throw する", async () => {
+  const server = await startStubServer(() => {
+    // 応答しない（タイムアウトを待つ）
+  });
+  const project = createTempProject({
+    patch: {
+      tts: {
+        voice_conversion: {
+          enabled: true,
+          endpoint: `http://127.0.0.1:${server.port}`,
+          model_path: "models/test.pth",
+        },
+      },
+    },
+  });
+  try {
+    const service = new VoiceConversionService({
+      config: project.config,
+      preloadTimeoutMs: 30,
+    });
+    await assert.rejects(service.preload(), /abort|timeout/i);
+  } finally {
+    await server.close();
+    project.cleanup();
+  }
+});

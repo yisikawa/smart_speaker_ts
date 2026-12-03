@@ -1,5 +1,6 @@
 import type {
   AssistantState,
+  AvatarConfigPayload,
   ClientCommand,
   DiagnosticsReport,
   HelloPayload,
@@ -11,6 +12,7 @@ import { getLanguagePack, isLanguageMode } from "../shared/i18n/languagePack";
 import { selectMotionGroup } from "../shared/avatar/motionSelection";
 import { errorText } from "../shared/errorText";
 import { ChatView } from "./ChatView";
+import { CharacterPanel } from "./CharacterPanel";
 import { AudioPlayer } from "./AudioPlayer";
 import { LipSyncDriver } from "./avatar/LipSyncDriver";
 import { MenuDrawer } from "./MenuDrawer";
@@ -39,6 +41,8 @@ const LANGUAGE_SWITCH_BLOCKED: readonly AssistantState[] = [
 
 class SumikaApp {
   private readonly view = new ChatView();
+  /** ドロワーの「見た目・声」（Live2D / RVC） */
+  private readonly characterPanel = new CharacterPanel(this.view);
   private readonly ws: WsClient;
   private readonly micLoop: MicLoop;
   /** 設定メニュー（STT / LLM のモデル切り替え） */
@@ -104,6 +108,8 @@ class SumikaApp {
     this.menu.close();
     this.bindEvents();
     this.settings.bind();
+    this.characterPanel.bind();
+    this.menu.onOpen(() => void this.characterPanel.load());
     // ページ破棄時にマイクと AudioContext を残さない（次回の起動で「使用中」にならない）
     window.addEventListener("beforeunload", () => {
       void this.micLoop.shutdown();
@@ -272,6 +278,10 @@ class SumikaApp {
         this.applyLanguage(message.language);
         this.view.setCharacter(message.character.name, message.character.label);
         break;
+      case "avatar_config":
+        void this.mountAvatar(message.avatar);
+        this.characterPanel.refresh();
+        break;
       case "event":
         this.handleEvent(message.event);
         break;
@@ -312,7 +322,7 @@ class SumikaApp {
     }
 
     if (hello.avatar) {
-      void this.stage.mountAvatar(hello.avatar);
+      void this.mountAvatar(hello.avatar);
     }
     if (this.audioPlayer && hello.avatar) {
       this.lipSync = new LipSyncDriver({
@@ -321,6 +331,17 @@ class SumikaApp {
         smoothing: hello.avatar.lipSync.smoothing,
       });
       this.lipSync.start();
+    }
+  }
+
+  /** アバターをマウントし、Live2D が使えなかったときだけ知らせる */
+  private async mountAvatar(avatar: AvatarConfigPayload): Promise<void> {
+    const used = await this.stage.mountAvatar(avatar);
+    if (avatar.renderer === "live2d" && used === "sprite") {
+      this.view.showToast(
+        "この Live2D モデルは表示できませんでした（立ち絵に切り替えました）",
+        "error"
+      );
     }
   }
 
