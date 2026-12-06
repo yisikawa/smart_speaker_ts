@@ -12,10 +12,17 @@ export function buildAvatarPayload(
 ): AvatarConfigPayload {
   const normalized = toUrlPath(config.model_path);
   const model = models.find((entry) => entry.path === normalized);
+  const renderer: AvatarConfigPayload["renderer"] = config.enabled
+    ? model
+      ? model.kind === "vrm"
+        ? "vrm"
+        : "live2d"
+      : "sprite"
+    : "none";
 
   return {
     enabled: config.enabled,
-    renderer: config.enabled ? (model ? "live2d" : "sprite") : "none",
+    renderer,
     modelUrl: model?.url ?? "",
     spriteUrl: toSpriteUrl(config.sprite_image),
     scale: config.scale,

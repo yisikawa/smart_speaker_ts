@@ -3,13 +3,18 @@
  * ファイル走査は `src/backend/services/avatarCatalog.ts` が担う。
  */
 
+/** アバターモデルの形式 */
+export type AvatarModelKind = "live2d" | "vrm";
+
 export interface AvatarModelInfo {
   /** プロジェクトルート基準のパス（`/` 区切り） */
   path: string;
   /** ブラウザから取得する URL */
   url: string;
-  /** 表示名（フォルダ名） */
+  /** 表示名（VRM は meta.name、無ければファイル名） */
   label: string;
+  /** モデルの形式（Live2D / VRM） */
+  kind: AvatarModelKind;
   /** モデルの表情名 */
   expressions: string[];
   /** モーションのグループ名 */
@@ -56,6 +61,7 @@ export function parseModel3Json(raw: unknown): { expressions: string[]; motions:
 export function createAvatarModelInfo(options: {
   relativePath: string;
   label: string;
+  kind: AvatarModelKind;
   meta: { expressions: string[]; motions: string[] };
 }): AvatarModelInfo {
   const path = toUrlPath(options.relativePath);
@@ -63,6 +69,7 @@ export function createAvatarModelInfo(options: {
     path,
     url: `/${path}`,
     label: options.label,
+    kind: options.kind,
     expressions: options.meta.expressions,
     motions: options.meta.motions,
   };

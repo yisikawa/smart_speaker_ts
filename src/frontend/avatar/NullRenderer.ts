@@ -17,7 +17,7 @@ export class NullRenderer implements AvatarRenderer {
     // 何もしない
   }
 
-  playMotion(_group: string, _index?: number): void {
+  playMotion(_group: string | null): void {
     // 何もしない
   }
 

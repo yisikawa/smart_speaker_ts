@@ -8,6 +8,7 @@ const model: AvatarModelInfo = {
   path: "live2d-models/hiyori/hiyori.model3.json",
   url: "/live2d-models/hiyori/hiyori.model3.json",
   label: "hiyori",
+  kind: "live2d",
   expressions: ["exp_01"],
   motions: ["Idle"],
 };
@@ -44,6 +45,7 @@ test("Live2DModels のパスは /Live2DModels の URL で live2d になる", () 
       path: "Live2DModels/hiyori_vts/hiyori.model3.json",
       url: "/Live2DModels/hiyori_vts/hiyori.model3.json",
       label: "hiyori_vts",
+      kind: "live2d",
       expressions: [],
       motions: [],
     },
@@ -67,4 +69,21 @@ test("設定の path が \\ 区切りでも一致する", () => {
     [model]
   );
   assert.equal(payload.renderer, "live2d");
+});
+
+test("VRM モデルは vrm レンダラになる", () => {
+  const vrm: AvatarModelInfo = {
+    path: "vroid-models/sakura.vrm",
+    url: "/vroid-models/sakura.vrm",
+    label: "sakura",
+    kind: "vrm",
+    expressions: ["happy"],
+    motions: [],
+  };
+  const payload = buildAvatarPayload(
+    { ...DEFAULT_CONFIG.avatar, model_path: vrm.path },
+    [vrm]
+  );
+  assert.equal(payload.renderer, "vrm");
+  assert.equal(payload.modelUrl, "/vroid-models/sakura.vrm");
 });

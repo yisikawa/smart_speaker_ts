@@ -1,14 +1,16 @@
 import type { AvatarConfigPayload } from "../../shared/protocol";
+import type { EmotionKey } from "../../shared/avatar/emotion";
 import { Live2DRenderer } from "./Live2DRenderer";
 import { NullRenderer } from "./NullRenderer";
 import { SpriteRenderer } from "./SpriteRenderer";
-import type { AvatarRenderer } from "./types";
+import { VrmRenderer } from "./VrmRenderer";
+import type { AvatarRenderer, AvatarRendererName } from "./types";
 
-export type AvatarRendererName = "live2d" | "sprite" | "none";
+export type { AvatarRendererName } from "./types";
 
 /**
  * 設定に応じてレンダラを選ぶ。
- * Live2D は pixi / Cubism Core / モデルが揃っているときだけ使い、
+ * VRM / Live2D はランタイムとモデルが揃っているときだけ使い、
  * 失敗したら CSS 立ち絵（sprite）へフォールバックする。
  *
  * 連続切替で古いマウントが残らないよう、世代番号で新しいマウントだけを採用する。
@@ -22,6 +24,25 @@ export class AvatarStage {
     const generation = this.generation;
     if (!config.enabled) {
       return "none";
+    }
+
+    if (config.renderer === "vrm" && config.modelUrl) {
+      const vrm = new VrmRenderer();
+      try {
+        await vrm.mount(container, config);
+        if (generation !== this.generation) {
+          vrm.destroy();
+          return this.renderer.name;
+        }
+        this.renderer = vrm;
+        return "vrm";
+      } catch (error) {
+        console.warn("[Avatar] VRM を表示できないため CSS 立ち絵に切り替えます", error);
+        vrm.destroy();
+        if (generation !== this.generation) {
+          return this.renderer.name;
+        }
+      }
     }
 
     if (config.renderer === "live2d" && config.modelUrl) {
@@ -57,12 +78,16 @@ export class AvatarStage {
     this.renderer.setMouth(level);
   }
 
-  setExpression(name: string | null): void {
-    this.renderer.setExpression(name);
+  setExpression(name: string | null, emotion?: EmotionKey | null): void {
+    this.renderer.setExpression(name, emotion);
   }
 
-  playMotion(group: string, index?: number): void {
-    this.renderer.playMotion(group, index);
+  playMotion(group: string | null, emotion?: EmotionKey | null): void {
+    this.renderer.playMotion(group, emotion);
+  }
+
+  playMotionClip(name: string): void {
+    this.renderer.playMotionClip?.(name);
   }
 
   destroy(): void {

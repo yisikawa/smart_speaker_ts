@@ -144,6 +144,7 @@ const ELEMENT_IDS = [
   "menuBackdrop",
   "avatarModel",
   "voiceModel",
+  "avatarMotion",
   "characterModelNote",
 ];
 
@@ -195,6 +196,7 @@ const CATALOG = {
         path: "Live2DModels/hiyori_vts/hiyori.model3.json",
         url: "/Live2DModels/hiyori_vts/hiyori.model3.json",
         label: "hiyori_vts",
+        kind: "live2d",
         expressions: [],
         motions: ["Idle", "M01"],
       },
@@ -202,7 +204,16 @@ const CATALOG = {
         path: "Live2DModels/sachii_face2/sachii_face2.model3.json",
         url: "/Live2DModels/sachii_face2/sachii_face2.model3.json",
         label: "sachii_face2",
+        kind: "live2d",
         expressions: [],
+        motions: [],
+      },
+      {
+        path: "vroid-models/sakura.vrm",
+        url: "/vroid-models/sakura.vrm",
+        label: "sakura",
+        kind: "vrm",
+        expressions: ["happy", "aa"],
         motions: [],
       },
     ],
@@ -260,6 +271,7 @@ function bootApp(
     clearTimeout: () => undefined,
     // beforeunload でのリソース解放を登録できるようにする（ブラウザでは常に存在する）
     addEventListener: () => undefined,
+    removeEventListener: () => undefined,
   };
 
   const code = fs.readFileSync(APP_JS, "utf-8");
@@ -713,4 +725,75 @@ test("avatar_config を受信するとアバターを再マウントする", asy
   await flush();
 
   assert.equal(stage.children.length, before + 1, "再マウントで新しい立ち絵が追加される");
+});
+
+test("モーションを選ぶとセレクトが待機に戻る", async () => {
+  const { elements, ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  await flush();
+
+  const select = elements.get("avatarMotion")!;
+  select.value = "wave";
+  select.trigger("change");
+
+  assert.equal(select.value, "");
+});
+
+test("メニューに VRM モデルが（VRM）付きで表示される", async () => {
+  const { elements, ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  elements.get("btnMenu")!.trigger("click");
+  await flush();
+
+  const labels = elements.get("avatarModel")!.children.map((option) => option.textContent);
+  assert.ok(labels.includes("sakura（VRM）"), labels.join(" / "));
+});
+
+test("VRM が表示できないときは sprite にフォールバックしてトーストする", async () => {
+  const { elements, ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  await flush();
+
+  ws?.onmessage?.({
+    data: JSON.stringify({
+      type: "avatar_config",
+      avatar: {
+        ...HELLO.avatar,
+        renderer: "vrm",
+        modelUrl: "/vroid-models/sakura.vrm",
+      },
+    }),
+  });
+  await flush();
+  await flush();
+  await flush();
+
+  assert.match(elements.get("toast")!.textContent, /VRM モデルは表示できませんでした/);
+});
+
+test("tts_audio の感情付きイベントで落ちない", async () => {
+  const { ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  await flush();
+
+  assert.doesNotThrow(() => {
+    ws?.onmessage?.({
+      data: JSON.stringify({
+        type: "event",
+        event: {
+          type: "tts_audio",
+          utteranceId: "u1",
+          text: "やあ",
+          expression: null,
+          emotion: "happy",
+          audio: "",
+          volumes: [],
+        },
+      }),
+    });
+  });
 });

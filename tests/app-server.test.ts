@@ -10,6 +10,7 @@ import { Logger } from "../src/backend/core/logger";
 import type { ConversationPipeline } from "../src/backend/conversation/ConversationPipeline";
 import type { AudioIO, LanguageModel, SpeechToText, TextToSpeech } from "../src/backend/core/ports";
 import { createTempProject } from "./helpers/project";
+import { makeVrmGlb } from "./helpers/vrm";
 
 /** 空きポートを 1 つ確保する（listen(0) → 取得 → close） */
 function reservePort(): Promise<number> {
@@ -205,6 +206,77 @@ test("avatar 設定の変更は avatar_config を配信する", async () => {
       before,
       "avatar 以外の変更では配信しない"
     );
+  } finally {
+    socket?.close();
+    await server.stop();
+    project.cleanup();
+  }
+});
+
+test("VRM 設定の変更は renderer=vrm の avatar_config を配信する", async () => {
+  const project = createTempProject({
+    copyConfig: true,
+    patch: {
+      avatar: {
+        enabled: true,
+        model_path: "Live2DModels/hiyori_vts/hiyori.model3.json",
+      },
+    },
+  });
+  const vrmDir = path.join(project.rootDir, "vroid-models");
+  fs.mkdirSync(vrmDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(vrmDir, "sakura.vrm"),
+    makeVrmGlb({ name: "sakura", expressions: ["happy"] })
+  );
+
+  const logger = new Logger("TestServer");
+  logger.info = () => undefined;
+  logger.warn = () => undefined;
+  logger.error = () => undefined;
+
+  const character = new CharacterService({ config: project.config, logger });
+  const port = await reservePort();
+  const server = new AppServer({
+    config: project.config,
+    pipeline: createPipelineStub(),
+    audio: {} as AudioIO,
+    llm: { isAvailable: async () => true } as unknown as LanguageModel,
+    stt: { isAvailable: async () => true } as unknown as SpeechToText,
+    tts: { isAvailable: async () => true } as unknown as TextToSpeech,
+    character,
+    logger,
+    version: "test",
+    port,
+    frontendDirs: [],
+  });
+
+  const messages: Record<string, unknown>[] = [];
+  let socket: WebSocket | null = null;
+  try {
+    await server.start();
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    socket.on("error", () => undefined);
+    socket.on("message", (data) => {
+      messages.push(JSON.parse(String(data)) as Record<string, unknown>);
+    });
+
+    await waitFor(() => messages.find((message) => message.type === "hello"), "hello の受信");
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/config`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avatar: { model_path: "vroid-models/sakura.vrm" } }),
+    });
+    assert.equal(response.status, 200);
+
+    const notified = await waitFor(
+      () => messages.find((message) => message.type === "avatar_config"),
+      "avatar_config の受信"
+    );
+    const avatar = notified.avatar as { renderer: string; modelUrl: string };
+    assert.equal(avatar.renderer, "vrm");
+    assert.equal(avatar.modelUrl, "/vroid-models/sakura.vrm");
   } finally {
     socket?.close();
     await server.stop();

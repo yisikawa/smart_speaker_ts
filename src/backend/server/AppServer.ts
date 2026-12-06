@@ -11,7 +11,7 @@ import { ConversationPipeline } from "../conversation/ConversationPipeline";
 import { Logger } from "../core/logger";
 import { AudioIO, LanguageModel, SpeechToText, TextToSpeech } from "../core/ports";
 import { CharacterService } from "../services/CharacterService";
-import { AVATAR_MODEL_DIRS, listAvatarModels } from "../services/avatarCatalog";
+import { AVATAR_MODEL_DIRS, VRM_MODEL_DIRS, listAvatarModels } from "../services/avatarCatalog";
 import { createApiRouter } from "./ApiRouter";
 import { buildAvatarPayload } from "./avatarPayload";
 import { ServiceMonitor } from "./ServiceMonitor";
@@ -156,6 +156,19 @@ export class AppServer {
         express.static(modelDir, { etag: false, lastModified: false })
       );
       this.logger.info(`Live2D モデルを配信します: ${dirName}`);
+    }
+
+    // VRM モデル（`vroid-models/`）を配信する
+    for (const dirName of VRM_MODEL_DIRS) {
+      const modelDir = path.join(this.deps.config.rootDir, dirName);
+      if (!fs.existsSync(modelDir)) {
+        continue;
+      }
+      this.app.use(
+        `/${dirName}`,
+        express.static(modelDir, { etag: false, lastModified: false })
+      );
+      this.logger.info(`VRM モデルを配信します: ${dirName}`);
     }
 
     // Cubism Core（`scripts/setup-live2d.ps1` で取得。無ければ 404 になり sprite へ落ちる）

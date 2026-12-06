@@ -18,7 +18,7 @@
 | 目的 | コマンド |
 |---|---|
 | ビルド | `npm run build`（clean → backend tsc → frontend 型チェック → 静的コピー + esbuild バンドル） |
-| テスト | `npm test`（`node:test` / 343 件 / `--test-timeout=30000`） |
+| テスト | `npm test`（`node:test` / 375 件 / `--test-timeout=30000`） |
 | 型のみ | `npm run typecheck` |
 | まとめて検証 | `npm run verify`（typecheck → test → build。**作業後はこれ 1 本**） |
 | テスト成果物の掃除 | `npm run clean:tests`（`dist-test` を削除。`pretest` から自動実行） |
@@ -248,6 +248,23 @@ src/backend/index.ts                                ← Composition Root（DI �
       `models/` 外の `.pth` は 400 で拒否する。切替後の事前ロードは `VoiceConversionService.preload()`（5 秒タイムアウト、失敗は警告）。ウォームアップは待たない（切替直後の初回発話は遅くなることがある）。
     - 既存キーのみ使う（`avatar.enabled/model_path`、`tts.voice_conversion.*`）。新規設定キーは無い。
 
+12-24. **VRM アバターは `vrm` レンダラ + `vrm.js` 遅延バンドル**
+    - `AvatarStage` は設定の `vrm` / `live2d` を試し、失敗したら `sprite`。無効なら `none`
+    - `three` / `@pixiv/three-vrm` は `src/frontend/avatar/vrm/vendor.ts` で別バンドル（`vrm.js`）にし、
+      VRM 選択時だけ読み込む。`app.js` に three を含めない
+    - `scripts/ensure-build.js` の必須成果物・鮮度基準に `vrm.js` を含める
+      （忘れると起動時に古い `vrm.js` が使われる）
+    - モデルは `vroid-models/*.vrm`（直下のみ）。`vroid-models/` と `vroid/` は gitignore
+    - 一覧の `kind` は `live2d` / `vrm`。`avatar.model_path` は既存キーのまま
+    - 表情は `avatar.expressions` を優先し、空なら `shared/avatar/vrmMapping.ts` の既定対応
+      （shy→relaxed / thinking→neutral）
+    - モーションは VRMA（`vroid-models/motions/<model>-<name>.vrma` の
+      idle / wave / nod / angry / cry / laugh）。`shared/avatar/vrmClips.ts` が感情→clip を選び、
+      `playMotion(group, emotion)` の `emotion` だけを使う（Live2D は従来どおり `group`）。
+      idle は常時ループし、終了したジェスチャーは idle へクロスフェードする
+    - メニュー「見た目・声」の「モーション」から wave / nod などを手動再生できる
+    - レイアウトはスプライトと同じ中心アンカー。`offset_y = 0.5` で全身
+
 13. **VAD のしきい値は「較正」で決まる**
     - 較正（既定 0.5 秒）は**中央値**を使い、`silence_threshold × 1.5` を超える音は「発話・物音」として学習しない
     - 相対しきい値は `silence_threshold_max`（既定 0.06）でクランプする
@@ -327,6 +344,10 @@ src/backend/index.ts                                ← Composition Root（DI �
 - 動作確認済み: ブラウザ録音 → STT → LLM → TTS → 再生、連続会話、バージイン（既定 OFF）、履歴、設定 API、診断
 - **Live2D アバター（P4）**: `Live2DModels/hiyori_vts/hiyori.model3.json` を表示。Cubism Core は
   `scripts\setup-live2d.ps1` で `vendor/live2d/` へ取得（gitignore）。モデル/Core が無ければ sprite へ落ちる
+- **VRM アバター（2026-12-06）**: `vroid-models/*.vrm` をハンバーガーメニューから選択できる。
+  `vrm` レンダラは three.js + `@pixiv/three-vrm` を `vrm.js` として遅延ロードし、
+  口パク・表情・VRMA モーション（idle / 手を振る / うなずく 等）・まばたき・spring bone を動かす。
+  読み込み失敗時は sprite へフォールバックする。
 - バージョン表記は `0.3.0`（`package.json`）。リファクタリング（P0〜P6）完了に伴い 0.2.0 から更新。
 - **潜在バグ優先リファクタリング（2026-11-25）完了**: VAD 設定の単一化・hello の純粋関数化・sherpa 種別の型ガード・
   エラー文言の集約・停止のキャンセル（ブラウザ / サーバー）・再接続時の teardown・バージインでのキュー停止

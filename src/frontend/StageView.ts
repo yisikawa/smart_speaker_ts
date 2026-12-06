@@ -1,5 +1,6 @@
 import type { AvatarConfigPayload } from "../shared/protocol";
 import type { StageOptions } from "../shared/ui/stageMode";
+import type { EmotionKey } from "../shared/avatar/emotion";
 import type { AvatarRendererName } from "./avatar/AvatarStage";
 import { AvatarStage } from "./avatar/AvatarStage";
 import { must } from "./dom";
@@ -58,12 +59,16 @@ export class StageView {
     this.avatar.setMouth(level);
   }
 
-  setExpression(name: string | null): void {
-    this.avatar.setExpression(name);
+  setExpression(name: string | null, emotion?: EmotionKey | null): void {
+    this.avatar.setExpression(name, emotion);
   }
 
-  playMotion(group: string): void {
-    this.avatar.playMotion(group);
+  playMotion(group: string | null, emotion?: EmotionKey | null): void {
+    this.avatar.playMotion(group, emotion);
+  }
+
+  playMotionClip(name: string): void {
+    this.avatar.playMotionClip(name);
   }
 
   setCaption(text: string, final: boolean): void {
