@@ -10,6 +10,7 @@ import type { CharacterService } from "../src/backend/services/CharacterService"
 import type { ServiceMonitor } from "../src/backend/server/ServiceMonitor";
 import { createApiRouter } from "../src/backend/server/ApiRouter";
 import { createTempDir, createTempProject, type TempProject } from "./helpers/project";
+import { makeVrmGlb } from "./helpers/vrm";
 
 function listen(server: http.Server): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -73,6 +74,13 @@ function seedModels(project: TempProject): void {
     JSON.stringify({ FileReferences: { Moc: "test.moc3" } })
   );
 
+  const vrmDir = path.join(project.rootDir, "vroid-models");
+  fs.mkdirSync(vrmDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(vrmDir, "sakura.vrm"),
+    makeVrmGlb({ name: "sakura", expressions: ["happy"] })
+  );
+
   const modelsDir = path.join(project.rootDir, "models");
   fs.mkdirSync(modelsDir, { recursive: true });
   fs.writeFileSync(path.join(modelsDir, "test.pth"), Buffer.alloc(16));
@@ -111,7 +119,7 @@ test("GET /api/models は RVC と Live2D の候補を返す", async () => {
     assert.equal(body.rvc.models[0].indexPath, "models/test_v2.index");
     assert.deepEqual(
       body.avatar.models.map((model) => model.path),
-      ["Live2DModels/test/test.model3.json"]
+      ["vroid-models/sakura.vrm", "Live2DModels/test/test.model3.json"]
     );
   } finally {
     await api.close();
@@ -143,6 +151,31 @@ test("PUT /api/models/avatar は一覧にあるモデルだけを保存する", 
     assert.equal(off.status, 200);
     assert.equal(project.config.getAvatar().enabled, false);
     assert.equal(project.config.getAvatar().model_path, "Live2DModels/test/test.model3.json");
+  } finally {
+    await api.close();
+    project.cleanup();
+  }
+});
+
+test("PUT /api/models/avatar は VRM も保存できる", async () => {
+  const project = createTempProject();
+  seedModels(project);
+  const api = await createApi(project);
+  try {
+    const ok = await putJson(api.base, "/models/avatar", {
+      enabled: true,
+      modelPath: "vroid-models/sakura.vrm",
+    });
+    assert.equal(ok.status, 200);
+    assert.equal(project.config.getAvatar().model_path, "vroid-models/sakura.vrm");
+    assert.equal(project.config.getAvatar().enabled, true);
+
+    const ng = await putJson(api.base, "/models/avatar", {
+      enabled: true,
+      modelPath: "vroid-models/nope.vrm",
+    });
+    assert.equal(ng.status, 400);
+    assert.equal(project.config.getAvatar().model_path, "vroid-models/sakura.vrm");
   } finally {
     await api.close();
     project.cleanup();

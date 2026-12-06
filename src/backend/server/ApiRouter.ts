@@ -369,7 +369,7 @@ export function createApiRouter(deps: ApiDeps): Router {
   );
 
   /**
-   * Live2D モデルの切り替え。
+   * アバターモデル（Live2D / VRM）の切り替え。
    * 一覧（`listAvatarModels`）に一致するパスだけ許可する。
    */
   router.put("/models/avatar", (req, res) => {
@@ -385,7 +385,7 @@ export function createApiRouter(deps: ApiDeps): Router {
         ok: true,
         warnings: [...deps.config.getWarnings()],
         services: deps.serviceMonitor.current,
-        message: "Live2D の表示を止めました",
+        message: "アバターの表示を止めました",
       };
       logger.info(result.message);
       res.json(result);
@@ -403,7 +403,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     );
     if (!matched) {
       res.status(400).json({
-        error: `Live2D モデルが見つかりません: ${requested || "(未設定)"}（Live2DModels/ を確認してください）`,
+        error: `アバターモデルが見つかりません: ${requested || "(未設定)"}（Live2DModels/ または vroid-models/ を確認してください）`,
       });
       return;
     }
