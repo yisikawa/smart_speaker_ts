@@ -107,6 +107,17 @@ model_path = "Live2DModels/hiyori_vts/hiyori.model3.json"
 
 - Cubism Core / モデルが無い場合は CSS 立ち絵（sprite）へ自動フォールバックします（`npm run verify` も vendor 無しで通ります）
 
+### VRM アバター（任意）
+
+VRoid Studio などで書き出した VRM 1.0 モデルは `vroid-models/<name>.vrm` に置きます。
+ハンバーガーメニューの「見た目・声」から `（VRM）` 付きのモデルを選ぶと切り替わります。
+
+- 表示・口パク・表情・手続きモーション・まばたき/呼吸に対応します
+- `avatar.scale` / `avatar.offset_x` / `avatar.offset_y` で大きさと位置を調整できます
+  （`offset_y = 0.5` で全身、既定の `0.85` は上半身寄り）
+- VRM は three.js + `@pixiv/three-vrm` を含む `vrm.js` を VRM 選択時だけ遅延ロードします
+- 読み込みに失敗した場合は CSS 立ち絵（sprite）へフォールバックします
+- ライセンスは VRM のメタ情報に従ってください。`vroid-models/` は gitignore です
 
 ## 起動
 

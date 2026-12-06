@@ -638,14 +638,19 @@ TurnRunner ── meta（utteranceId / text / volumes / sliceMs / durationMs）�
 
 ### 13.3 アバター情報
 
-- `GET /api/avatar/models` は `live2d-models/<dir>/*.model3.json` と
-  `Live2DModels/<dir>/*.model3.json` を列挙し、`Expressions[].Name` と `Motions` のキーを返す
-  （壊れた JSON も候補として残す。`FileReferences.Moc` だけのモデルも有効）。
+- `GET /api/avatar/models` は `live2d-models/<dir>/*.model3.json`、
+  `Live2DModels/<dir>/*.model3.json`、`vroid-models/*.vrm` を列挙する。
+  `AvatarModelInfo.kind` は `live2d` / `vrm`。壊れた JSON / VRM も候補として残す。
 - `hello.avatar` は `buildAvatarPayload()`（`server/avatarPayload.ts`）が組み立てる。
-  `renderer` は `live2d` / `sprite` / `none`。
-- モデルディレクトリは実際の名前（`/Live2DModels` または `/live2d-models`）で静的配信し、
-  Cubism Core は `/live2d-core/`（`vendor/live2d/`）で配信する。
-- `vendor/`・`live2d-models/`・`Live2DModels/` は gitignore。CI はモデル無しで通る。
+  `renderer` は `live2d` / `vrm` / `sprite` / `none`。
+- Live2D / VRM のモデルディレクトリは実際の名前（`/Live2DModels` / `/live2d-models` /
+  `/vroid-models`）で静的配信し、Cubism Core は `/live2d-core/` で配信する。
+- `vendor/`・`live2d-models/`・`Live2DModels/`・`vroid-models/`・`vroid/` は gitignore。
+  CI はモデル無しで通る。
+- VRM の表情は `avatar.expressions` を優先し、空なら `shared/avatar/vrmMapping.ts` の
+  既定対応（happy / angry / sad / surprised / shy→relaxed / thinking→neutral）を使う。
+- VRM の手続きモーションは `shared/avatar/vrmMotion.ts`。`playMotion(group, emotion)` の
+  `emotion` を使い、うなずき・首振り・首かしげ・仰け反りを生成する。
 - `tts_audio.emotion` は感情キー（happy / angry / ...）。クライアントは `avatar.motions` で
   モーショングループへ変換して `playMotion()` する。`Motions.Idle` はモデルの待機モーション。
   既定の対応は happy→M05 / angry→M03 / sad→M04 / surprised→M01 / shy→M07 / thinking→M09
@@ -676,7 +681,15 @@ LLM 差分 ── SentenceSplitter.push() ──► 確定した文 ──► Sp
 ### 13.5 アバター描画とステージ（P3 / P4）
 
 - `frontend/avatar/AvatarRenderer`（`mount` / `setMouth` / `setExpression` / `playMotion` / `destroy`）を
-  `AvatarStage` が選ぶ。`live2d` → `sprite`（CSS 立ち絵）→ `none` の順にフォールバックする。
+  `AvatarStage` が選ぶ。設定が `vrm` なら `VrmRenderer`、`live2d` なら `Live2DRenderer` を試し、
+  失敗したら `sprite`（CSS 立ち絵）、無効なら `none`。
+- `VrmRenderer` は three.js + `@pixiv/three-vrm` を使う。three を含むため
+  **`dist/frontend/vrm.js` の別バンドル**にし、VRM 選択時だけ遅延ロードする。
+  VRM は bbox 中心を `(offsetX, offsetY)` に置き、高さをステージの `0.92 × scale` に合わせる。
+- VRM の読み込み失敗（ファイル不正・WebGL 不可・ランタイム無し）は warn を出して sprite へ落ちる。
+  成功時は canvas に `data-vrm="ready"` を付ける。
+- 口パクは VRM の `aa`、感情表情は preset 名、まばたきは `blink` を使う。
+  まばたき・呼吸・体重移動・髪/服の揺れ（spring bone）は常時動く。
 - `Live2DRenderer` は pixi 6 + `pixi-live2d-display` 0.4（Cubism 4）を使う。pixi を含むため
   **`dist/frontend/live2d.js` の別バンドル**にし、`?mode=stage` のときだけ遅延ロードする
   （チャット表示では pixi を読み込まない）。Cubism Core は `/live2d-core/live2dcubismcore.min.js`。

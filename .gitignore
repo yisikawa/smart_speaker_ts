@@ -35,6 +35,10 @@ vendor/
 live2d-models/
 Live2DModels/
 
+# VRM モデルと VRoid Studio のプロジェクト（ライセンス・サイズのため再配布しない）
+vroid-models/
+vroid/
+
 # 立ち絵などのユーザー素材（各自用意）
 assets/avatar/*
 !assets/avatar/.gitkeep
