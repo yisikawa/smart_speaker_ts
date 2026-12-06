@@ -22,3 +22,17 @@ export function selectMotionGroup(
   }
   return group;
 }
+
+/**
+ * VRM 用: 同じ感情の連続再生を抑える。
+ * emotion が無い、または前回と同じなら null（再生しない）。
+ */
+export function selectEmotionMotion(
+  emotion: EmotionKey | null | undefined,
+  current: EmotionKey | null
+): EmotionKey | null {
+  if (!emotion || emotion === current) {
+    return null;
+  }
+  return emotion;
+}
