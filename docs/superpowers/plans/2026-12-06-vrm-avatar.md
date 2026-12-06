@@ -108,7 +108,7 @@ Run:
 
 ```powershell
 npm run typecheck
-npm run pretest
+npm test
 ```
 
 Expected: `kind` が `AvatarModelInfo` に無い、`createAvatarModelInfo` の引数に `kind` が無い、という型エラーで FAIL。
@@ -227,7 +227,7 @@ Run:
 
 ```powershell
 npm run typecheck
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/avatar-catalog.test.js dist-test/tests/avatar-payload.test.js
 ```
 
@@ -382,7 +382,7 @@ test("壊れた JSON・VRMC_vrm 無しは null", () => {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-metadata.test.js
 ```
 
@@ -491,7 +491,7 @@ export function parseVrmMetadata(jsonText: string): VrmMetadata | null {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-metadata.test.js
 ```
 
@@ -582,7 +582,7 @@ test("同じ感情の連続再生を抑える", () => {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-mapping.test.js
 ```
 
@@ -653,7 +653,7 @@ export function selectEmotionMotion(
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-mapping.test.js
 ```
 
@@ -762,7 +762,7 @@ test("まばたきは 0→1→0", () => {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-motion.test.js
 ```
 
@@ -870,7 +870,7 @@ export function sampleVrmBlink(elapsedMs: number, durationMs = BLINK_DURATION_MS
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-motion.test.js
 ```
 
@@ -961,7 +961,7 @@ test("不正な値はクランプする", () => {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-framing.test.js
 ```
 
@@ -1028,7 +1028,7 @@ export function computeVrmFraming(input: VrmFramingInput): VrmFraming {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/vrm-framing.test.js
 ```
 
@@ -1295,7 +1295,7 @@ test("VRM 設定の変更は renderer=vrm の avatar_config を配信する", as
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/avatar-catalog.test.js dist-test/tests/avatar-payload.test.js dist-test/tests/api-models-avatar-rvc.test.js dist-test/tests/app-server.test.js
 ```
 
@@ -1510,7 +1510,7 @@ import { AVATAR_MODEL_DIRS, VRM_MODEL_DIRS, listAvatarModels } from "../services
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/avatar-catalog.test.js dist-test/tests/avatar-payload.test.js dist-test/tests/api-models-avatar-rvc.test.js dist-test/tests/app-server.test.js
 ```
 
@@ -2261,7 +2261,7 @@ test("tts_audio の感情付きイベントで落ちない", async () => {
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/frontend-script.test.js
 ```
 
@@ -2504,7 +2504,7 @@ import { selectEmotionMotion, selectMotionGroup } from "../shared/avatar/motionS
 Run:
 
 ```powershell
-npm run pretest
+npm test
 node --test --test-timeout=30000 dist-test/tests/frontend-script.test.js
 ```
 
