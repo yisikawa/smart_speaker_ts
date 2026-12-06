@@ -649,8 +649,9 @@ TurnRunner ── meta（utteranceId / text / volumes / sliceMs / durationMs）�
   CI はモデル無しで通る。
 - VRM の表情は `avatar.expressions` を優先し、空なら `shared/avatar/vrmMapping.ts` の
   既定対応（happy / angry / sad / surprised / shy→relaxed / thinking→neutral）を使う。
-- VRM の手続きモーションは `shared/avatar/vrmMotion.ts`。`playMotion(group, emotion)` の
-  `emotion` を使い、うなずき・首振り・首かしげ・仰け反りを生成する。
+- VRM のモーションは VRMA（`vroid-models/motions/<model>-<name>.vrma`）。`shared/avatar/vrmClips.ts`
+  が感情→clip を選び、`playMotion(group, emotion)` の `emotion` を使う。idle は常時ループし、
+  メニューの「モーション」から wave / nod / angry / cry / laugh を手動再生できる。
 - `tts_audio.emotion` は感情キー（happy / angry / ...）。クライアントは `avatar.motions` で
   モーショングループへ変換して `playMotion()` する。`Motions.Idle` はモデルの待機モーション。
   既定の対応は happy→M05 / angry→M03 / sad→M04 / surprised→M01 / shy→M07 / thinking→M09

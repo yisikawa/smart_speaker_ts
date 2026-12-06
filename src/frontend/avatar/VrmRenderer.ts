@@ -1,27 +1,32 @@
 import type * as THREE from "three";
 import type { VRM } from "@pixiv/three-vrm";
+import type { VRMAnimation } from "@pixiv/three-vrm-animation";
 import type { EmotionKey } from "../../shared/avatar/emotion";
 import type { AvatarConfigPayload } from "../../shared/protocol";
 import { computeVrmFraming } from "../../shared/avatar/vrmFraming";
 import { resolveVrmExpression } from "../../shared/avatar/vrmMapping";
+import { sampleVrmBlink } from "../../shared/avatar/vrmMotion";
 import {
-  sampleVrmBlink,
-  sampleVrmIdle,
-  VRM_GESTURES,
-  type AxisOffset,
-  type VrmPoseOffset,
-} from "../../shared/avatar/vrmMotion";
+  VRM_MOTION_NAMES,
+  vrmClipForEmotion,
+  vrmMotionUrl,
+  type VrmMotionName,
+} from "../../shared/avatar/vrmClips";
 import type { AvatarRenderer } from "./types";
 
 interface GltfLoaderLike {
   register(callback: (parser: unknown) => unknown): void;
-  loadAsync(url: string): Promise<{ userData: { vrm?: VRM } }>;
+  loadAsync(url: string): Promise<{
+    userData: { vrm?: VRM; vrmAnimations?: VRMAnimation[] };
+  }>;
 }
 
 interface VrmVendor {
   THREE: typeof import("three");
   GLTFLoader: new () => GltfLoaderLike;
   VRMLoaderPlugin: new (parser: unknown) => unknown;
+  VRMAnimationLoaderPlugin: new (parser: unknown) => unknown;
+  createVRMAnimationClip(animation: VRMAnimation, vrm: VRM): THREE.AnimationClip;
   VRMUtils: {
     rotateVRM0(vrm: VRM): void;
     removeUnnecessaryVertices(object: THREE.Object3D): void;
@@ -39,6 +44,9 @@ const VENDOR_TIMEOUT_MS = 15000;
 const FOV_DEG = 30;
 const MODEL_HEIGHT_RATIO = 0.92;
 const BLINK_DURATION_MS = 120;
+const IDLE_CLIP_NAME = "idle" as const;
+const GESTURE_FADE_SECONDS = 0.15;
+const IDLE_FADE_SECONDS = 0.25;
 
 function currentVendor(): VrmVendor | { error: string } | undefined {
   return (window as unknown as VrmWindow).SumikaVrm;
@@ -84,25 +92,7 @@ async function ensureVendor(): Promise<VrmVendor> {
   throw new Error("VRM ランタイムの初期化がタイムアウトしました");
 }
 
-function applyPose(
-  node: THREE.Object3D | null,
-  ...offsets: Array<AxisOffset | undefined>
-): void {
-  if (!node) {
-    return;
-  }
-  let x = 0;
-  let y = 0;
-  let z = 0;
-  for (const offset of offsets) {
-    x += offset?.x ?? 0;
-    y += offset?.y ?? 0;
-    z += offset?.z ?? 0;
-  }
-  node.rotation.set(x, y, z);
-}
-
-/** VRM（three-vrm）の描画。口パク・表情・手続きモーション・まばたき・spring bone を担う */
+/** VRM（three-vrm）の描画。VRMA の idle / 感情モーション・口パク・表情・spring bone を担う */
 export class VrmRenderer implements AvatarRenderer {
   readonly name = "vrm" as const;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -110,21 +100,36 @@ export class VrmRenderer implements AvatarRenderer {
   private camera: THREE.PerspectiveCamera | null = null;
   private root: THREE.Group | null = null;
   private vrm: VRM | null = null;
+  private three: VrmVendor["THREE"] | null = null;
   private vendorUtils: VrmVendor["VRMUtils"] | null = null;
+  private mixer: THREE.AnimationMixer | null = null;
+  private idleAction: THREE.AnimationAction | null = null;
+  private gestureAction: THREE.AnimationAction | null = null;
+  private readonly clips = new Map<VrmMotionName, THREE.AnimationClip>();
   private container: HTMLElement | null = null;
   private config: AvatarConfigPayload | null = null;
   private loading: HTMLElement | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private raf = 0;
   private lastFrame = 0;
-  private startedAt = 0;
   private baseHeight = 0;
   private mouthLevel = 0;
   private expressionName: string | null = null;
-  private gesture: { emotion: EmotionKey; startedAt: number } | null = null;
   private nextBlinkAt = 0;
   private blinkStart: number | null = null;
   private readonly handleResize = (): void => this.layout();
+  private readonly handleGestureFinished = (event: {
+    action?: THREE.AnimationAction;
+  }): void => {
+    if (!event.action || event.action !== this.gestureAction) {
+      return;
+    }
+    // clampWhenFinished のまま放置すると、終了したアクションが weight 1 で残り
+    // idle と混ざり続ける。idle を戻すのと同時にフェードアウトさせる。
+    event.action.fadeOut(IDLE_FADE_SECONDS);
+    this.gestureAction = null;
+    this.idleAction?.reset().fadeIn(IDLE_FADE_SECONDS).play();
+  };
 
   async mount(container: HTMLElement, config: AvatarConfigPayload): Promise<void> {
     this.destroy();
@@ -143,6 +148,7 @@ export class VrmRenderer implements AvatarRenderer {
     try {
       const vendor = await ensureVendor();
       this.vendorUtils = vendor.VRMUtils;
+      this.three = vendor.THREE;
       const THREE = vendor.THREE;
 
       const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -192,12 +198,23 @@ export class VrmRenderer implements AvatarRenderer {
       this.vrm = vrm;
       this.baseHeight = size.y;
 
+      await this.loadMotionClips(vendor, vrm, config.modelUrl);
+      const idleClip = this.clips.get(IDLE_CLIP_NAME);
+      if (!idleClip) {
+        throw new Error("VRM の idle モーションが見つかりません");
+      }
+      const mixer = new THREE.AnimationMixer(vrm.scene);
+      this.mixer = mixer;
+      this.idleAction = mixer.clipAction(idleClip);
+      this.idleAction.setLoop(THREE.LoopRepeat, Infinity);
+      this.idleAction.play();
+      mixer.addEventListener("finished", this.handleGestureFinished);
+
       this.layout();
-      this.startedAt = performance.now();
-      this.lastFrame = this.startedAt;
-      this.nextBlinkAt = this.startedAt + 2500 + Math.random() * 3500;
+      const now = performance.now();
+      this.lastFrame = now;
+      this.nextBlinkAt = now + 2500 + Math.random() * 3500;
       this.blinkStart = null;
-      this.gesture = null;
       this.expressionName = null;
       this.mouthLevel = 0;
 
@@ -239,10 +256,42 @@ export class VrmRenderer implements AvatarRenderer {
   }
 
   playMotion(_group: string | null, emotion?: EmotionKey | null): void {
-    if (!emotion || !VRM_GESTURES[emotion]) {
+    const name = vrmClipForEmotion(emotion);
+    if (name) {
+      this.startGesture(name);
+    }
+  }
+
+  playMotionClip(name: string): void {
+    if (name === IDLE_CLIP_NAME || !VRM_MOTION_NAMES.includes(name as VrmMotionName)) {
       return;
     }
-    this.gesture = { emotion, startedAt: performance.now() };
+    this.startGesture(name as VrmMotionName);
+  }
+
+  private startGesture(name: VrmMotionName): void {
+    const clip = this.clips.get(name);
+    const mixer = this.mixer;
+    const three = this.three;
+    if (!clip || !mixer || !three) {
+      return;
+    }
+    if (this.gestureAction?.getClip() === clip && this.gestureAction.isRunning()) {
+      return;
+    }
+    const action = mixer.clipAction(clip);
+    action.reset();
+    action.setLoop(three.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    action.enabled = true;
+    action.setEffectiveTimeScale(1);
+    action.setEffectiveWeight(1);
+    this.idleAction?.fadeOut(GESTURE_FADE_SECONDS);
+    if (this.gestureAction && this.gestureAction !== action) {
+      this.gestureAction.fadeOut(GESTURE_FADE_SECONDS);
+    }
+    action.fadeIn(GESTURE_FADE_SECONDS).play();
+    this.gestureAction = action;
   }
 
   destroy(): void {
@@ -255,6 +304,13 @@ export class VrmRenderer implements AvatarRenderer {
     this.resizeObserver = null;
     this.loading?.remove?.();
     this.loading = null;
+
+    this.mixer?.removeEventListener("finished", this.handleGestureFinished);
+    this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.idleAction = null;
+    this.gestureAction = null;
+    this.clips.clear();
 
     if (this.vrm) {
       try {
@@ -275,14 +331,41 @@ export class VrmRenderer implements AvatarRenderer {
     this.renderer?.domElement.remove?.();
     this.renderer = null;
     this.vendorUtils = null;
+    this.three = null;
     this.container = null;
     this.config = null;
     this.baseHeight = 0;
     this.mouthLevel = 0;
     this.expressionName = null;
-    this.gesture = null;
     this.blinkStart = null;
     this.nextBlinkAt = 0;
+  }
+
+  private async loadMotionClips(
+    vendor: VrmVendor,
+    vrm: VRM,
+    modelUrl: string
+  ): Promise<void> {
+    const loader = new vendor.GLTFLoader();
+    loader.register((parser) => new vendor.VRMAnimationLoaderPlugin(parser));
+    for (const name of VRM_MOTION_NAMES) {
+      try {
+        const gltf = await loader.loadAsync(vrmMotionUrl(modelUrl, name));
+        const animation = gltf.userData.vrmAnimations?.[0];
+        if (!animation) {
+          if (name === IDLE_CLIP_NAME) {
+            throw new Error("idle VRMA が見つかりません");
+          }
+          continue;
+        }
+        this.clips.set(name, vendor.createVRMAnimationClip(animation, vrm));
+      } catch (error) {
+        if (name === IDLE_CLIP_NAME) {
+          throw error;
+        }
+        console.warn(`[Avatar] VRM モーション ${name} を読み込めません`, error);
+      }
+    }
   }
 
   private readonly loop = (): void => {
@@ -293,6 +376,7 @@ export class VrmRenderer implements AvatarRenderer {
     const now = performance.now();
     const delta = Math.min(0.05, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
+    this.mixer?.update(delta);
     this.updatePose(now, delta);
     this.renderer.render(this.scene, this.camera);
   };
@@ -312,30 +396,6 @@ export class VrmRenderer implements AvatarRenderer {
     if (blinkElapsed !== null && blinkElapsed >= BLINK_DURATION_MS) {
       this.blinkStart = null;
     }
-
-    const idle = sampleVrmIdle(now - this.startedAt);
-    let gesturePose: VrmPoseOffset = {};
-    const gestureSpec = this.gesture ? VRM_GESTURES[this.gesture.emotion] : undefined;
-    if (gestureSpec && this.gesture) {
-      gesturePose = gestureSpec.sample(now - this.gesture.startedAt);
-      if (now - this.gesture.startedAt >= gestureSpec.durationMs) {
-        this.gesture = null;
-      }
-    } else if (this.gesture) {
-      this.gesture = null;
-    }
-
-    const humanoid = vrm.humanoid;
-    applyPose(humanoid.getNormalizedBoneNode("neck"), idle.neck, gesturePose.neck);
-    applyPose(humanoid.getNormalizedBoneNode("head"), undefined, gesturePose.head);
-    applyPose(humanoid.getNormalizedBoneNode("spine"), idle.spine, gesturePose.spine);
-    applyPose(humanoid.getNormalizedBoneNode("chest"), idle.chest, gesturePose.chest);
-    applyPose(humanoid.getNormalizedBoneNode("hips"), idle.hips, gesturePose.hips);
-    // VRM のレストポーズは T ポーズなので、腕を自然な位置へ下ろす
-    applyPose(humanoid.getNormalizedBoneNode("leftUpperArm"), { z: -1.1 });
-    applyPose(humanoid.getNormalizedBoneNode("rightUpperArm"), { z: 1.1 });
-    applyPose(humanoid.getNormalizedBoneNode("leftLowerArm"), { z: -0.15 });
-    applyPose(humanoid.getNormalizedBoneNode("rightLowerArm"), { z: 0.15 });
 
     const manager = vrm.expressionManager;
     if (manager) {

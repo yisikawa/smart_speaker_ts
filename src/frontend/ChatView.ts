@@ -55,6 +55,7 @@ export class ChatView {
   readonly settingsNote = must<HTMLElement>("settingsNote");
   readonly avatarModel = must<HTMLSelectElement>("avatarModel");
   readonly voiceModel = must<HTMLSelectElement>("voiceModel");
+  readonly avatarMotion = must<HTMLSelectElement>("avatarMotion");
   readonly characterModelNote = must<HTMLElement>("characterModelNote");
 
   /** 表示名（hello で受け取る） */

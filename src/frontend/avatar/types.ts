@@ -12,7 +12,9 @@ export interface AvatarRenderer {
   setMouth(level: number): void;
   /** name は設定で解決済みの表情名。emotion は VRM の既定対応に使う */
   setExpression(name: string | null, emotion?: EmotionKey | null): void;
-  /** group は Live2D 用。emotion は VRM の手続きモーション用 */
+  /** group は Live2D 用。emotion は VRM の感情モーション用 */
   playMotion(group: string | null, emotion?: EmotionKey | null): void;
+  /** メニューから VRM のモーションを直接再生する（任意） */
+  playMotionClip?(name: string): void;
   destroy(): void;
 }

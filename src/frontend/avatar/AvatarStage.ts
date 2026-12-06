@@ -86,6 +86,10 @@ export class AvatarStage {
     this.renderer.playMotion(group, emotion);
   }
 
+  playMotionClip(name: string): void {
+    this.renderer.playMotionClip?.(name);
+  }
+
   destroy(): void {
     this.generation += 1;
     this.renderer.destroy();

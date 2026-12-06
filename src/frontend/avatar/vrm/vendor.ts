@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import {
+  createVRMAnimationClip,
+  VRMAnimationLoaderPlugin,
+} from "@pixiv/three-vrm-animation";
 
 /**
  * VRM レンダラ用のベンダーバンドル。
@@ -10,5 +14,7 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
   THREE,
   GLTFLoader,
   VRMLoaderPlugin,
+  VRMAnimationLoaderPlugin,
+  createVRMAnimationClip,
   VRMUtils,
 };

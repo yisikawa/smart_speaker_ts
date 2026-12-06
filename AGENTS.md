@@ -18,7 +18,7 @@
 | 目的 | コマンド |
 |---|---|
 | ビルド | `npm run build`（clean → backend tsc → frontend 型チェック → 静的コピー + esbuild バンドル） |
-| テスト | `npm test`（`node:test` / 371 件 / `--test-timeout=30000`） |
+| テスト | `npm test`（`node:test` / 375 件 / `--test-timeout=30000`） |
 | 型のみ | `npm run typecheck` |
 | まとめて検証 | `npm run verify`（typecheck → test → build。**作業後はこれ 1 本**） |
 | テスト成果物の掃除 | `npm run clean:tests`（`dist-test` を削除。`pretest` から自動実行） |
@@ -258,8 +258,11 @@ src/backend/index.ts                                ← Composition Root（DI �
     - 一覧の `kind` は `live2d` / `vrm`。`avatar.model_path` は既存キーのまま
     - 表情は `avatar.expressions` を優先し、空なら `shared/avatar/vrmMapping.ts` の既定対応
       （shy→relaxed / thinking→neutral）
-    - 手続きモーションは `shared/avatar/vrmMotion.ts`。`playMotion(group, emotion)` の
-      `emotion` だけを使う（Live2D は従来どおり `group`）
+    - モーションは VRMA（`vroid-models/motions/<model>-<name>.vrma` の
+      idle / wave / nod / angry / cry / laugh）。`shared/avatar/vrmClips.ts` が感情→clip を選び、
+      `playMotion(group, emotion)` の `emotion` だけを使う（Live2D は従来どおり `group`）。
+      idle は常時ループし、終了したジェスチャーは idle へクロスフェードする
+    - メニュー「見た目・声」の「モーション」から wave / nod などを手動再生できる
     - レイアウトはスプライトと同じ中心アンカー。`offset_y = 0.5` で全身
 
 13. **VAD のしきい値は「較正」で決まる**
@@ -343,7 +346,7 @@ src/backend/index.ts                                ← Composition Root（DI �
   `scripts\setup-live2d.ps1` で `vendor/live2d/` へ取得（gitignore）。モデル/Core が無ければ sprite へ落ちる
 - **VRM アバター（2026-12-06）**: `vroid-models/*.vrm` をハンバーガーメニューから選択できる。
   `vrm` レンダラは three.js + `@pixiv/three-vrm` を `vrm.js` として遅延ロードし、
-  口パク・表情・手続きモーション（うなずき等）・まばたき/呼吸・spring bone を動かす。
+  口パク・表情・VRMA モーション（idle / 手を振る / うなずく 等）・まばたき・spring bone を動かす。
   読み込み失敗時は sprite へフォールバックする。
 - バージョン表記は `0.3.0`（`package.json`）。リファクタリング（P0〜P6）完了に伴い 0.2.0 から更新。
 - **潜在バグ優先リファクタリング（2026-11-25）完了**: VAD 設定の単一化・hello の純粋関数化・sherpa 種別の型ガード・

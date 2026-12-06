@@ -144,6 +144,7 @@ const ELEMENT_IDS = [
   "menuBackdrop",
   "avatarModel",
   "voiceModel",
+  "avatarMotion",
   "characterModelNote",
 ];
 
@@ -724,6 +725,19 @@ test("avatar_config を受信するとアバターを再マウントする", asy
   await flush();
 
   assert.equal(stage.children.length, before + 1, "再マウントで新しい立ち絵が追加される");
+});
+
+test("モーションを選ぶとセレクトが待機に戻る", async () => {
+  const { elements, ws } = bootApp();
+  ws?.onopen?.();
+  ws?.onmessage?.({ data: JSON.stringify(HELLO) });
+  await flush();
+
+  const select = elements.get("avatarMotion")!;
+  select.value = "wave";
+  select.trigger("change");
+
+  assert.equal(select.value, "");
 });
 
 test("メニューに VRM モデルが（VRM）付きで表示される", async () => {

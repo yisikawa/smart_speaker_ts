@@ -43,7 +43,9 @@ const LANGUAGE_SWITCH_BLOCKED: readonly AssistantState[] = [
 class SumikaApp {
   private readonly view = new ChatView();
   /** ドロワーの「見た目・声」（Live2D / RVC） */
-  private readonly characterPanel = new CharacterPanel(this.view);
+  private readonly characterPanel = new CharacterPanel(this.view, (name) =>
+    this.playMotionClip(name)
+  );
   private readonly ws: WsClient;
   private readonly micLoop: MicLoop;
   /** 設定メニュー（STT / LLM のモデル切り替え） */
@@ -337,7 +339,12 @@ class SumikaApp {
     }
   }
 
-  /** アバターをマウントし、Live2D が使えなかったときだけ知らせる */
+  /** メニューから VRM のモーションを再生する */
+  private playMotionClip(name: string): void {
+    this.stage.playMotionClip(name);
+  }
+
+  /** アバターをマウントし、選択したレンダラが使えなかったときだけ知らせる */
   private async mountAvatar(avatar: AvatarConfigPayload): Promise<void> {
     const used = await this.stage.mountAvatar(avatar);
     if (used !== "sprite") {

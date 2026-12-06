@@ -67,6 +67,10 @@ export class StageView {
     this.avatar.playMotion(group, emotion);
   }
 
+  playMotionClip(name: string): void {
+    this.avatar.playMotionClip(name);
+  }
+
   setCaption(text: string, final: boolean): void {
     this.captionEl.textContent = text;
     this.captionEl.classList.toggle("final", final);

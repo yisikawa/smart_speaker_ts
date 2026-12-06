@@ -92,7 +92,7 @@
 | STT エンジン切替（whisper.cpp / sherpa-onnx） | ✅（既定は sherpa。画面の「⚙️ 設定」から切替可） |
 | LLM モデル切替（Ollama の導入済み一覧から選択） | ✅（画面の「⚙️ 設定」。未導入は 400 で拒否） |
 | Live2D / RVC モデル切替（ハンバーガーメニュー） | ✅（`PUT /api/models/avatar\|rvc`） |
-| VRM アバター（`vrm` レンダラ・口パク・表情・手続きモーション） | ✅（`vroid-models/*.vrm`） |
+| VRM アバター（`vrm` レンダラ・口パク・表情・VRMA モーション） | ✅（`vroid-models/*.vrm` + `vroid-models/motions/*.vrma`） |
 | 診断（`/api/diagnostics`・画面の「診断」パネル） | ✅ |
 | 設定 API（GET/PATCH/reload・`warnings`） | ✅（画面の「⚙️ 設定」はモデル切替のみ。しきい値 UI は 1-1） |
 | バージイン | ⚠️ 既定 OFF（エコー対策待ち: 1-3） |
