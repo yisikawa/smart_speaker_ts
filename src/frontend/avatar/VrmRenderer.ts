@@ -331,6 +331,11 @@ export class VrmRenderer implements AvatarRenderer {
     applyPose(humanoid.getNormalizedBoneNode("spine"), idle.spine, gesturePose.spine);
     applyPose(humanoid.getNormalizedBoneNode("chest"), idle.chest, gesturePose.chest);
     applyPose(humanoid.getNormalizedBoneNode("hips"), idle.hips, gesturePose.hips);
+    // VRM のレストポーズは T ポーズなので、腕を自然な位置へ下ろす
+    applyPose(humanoid.getNormalizedBoneNode("leftUpperArm"), { z: -1.1 });
+    applyPose(humanoid.getNormalizedBoneNode("rightUpperArm"), { z: 1.1 });
+    applyPose(humanoid.getNormalizedBoneNode("leftLowerArm"), { z: -0.15 });
+    applyPose(humanoid.getNormalizedBoneNode("rightLowerArm"), { z: 0.15 });
 
     const manager = vrm.expressionManager;
     if (manager) {
