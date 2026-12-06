@@ -8,8 +8,9 @@ import type {
   PipelineEvent,
   ServerMessage,
 } from "../shared/protocol";
+import type { EmotionKey } from "../shared/avatar/emotion";
 import { getLanguagePack, isLanguageMode } from "../shared/i18n/languagePack";
-import { selectMotionGroup } from "../shared/avatar/motionSelection";
+import { selectEmotionMotion, selectMotionGroup } from "../shared/avatar/motionSelection";
 import { errorText } from "../shared/errorText";
 import { ChatView } from "./ChatView";
 import { CharacterPanel } from "./CharacterPanel";
@@ -68,6 +69,8 @@ class SumikaApp {
   private avatarMotions: Record<string, string> = {};
   /** 現在再生中のモーショングループ（同一ターン内の連続再生を抑制） */
   private currentMotion: string | null = null;
+  /** 現在再生中の VRM 感情モーション（同一感情の連続再生を抑制） */
+  private currentEmotionMotion: EmotionKey | null = null;
 
   constructor() {
     this.ws = new WsClient({
@@ -337,9 +340,17 @@ class SumikaApp {
   /** アバターをマウントし、Live2D が使えなかったときだけ知らせる */
   private async mountAvatar(avatar: AvatarConfigPayload): Promise<void> {
     const used = await this.stage.mountAvatar(avatar);
-    if (avatar.renderer === "live2d" && used === "sprite") {
+    if (used !== "sprite") {
+      return;
+    }
+    if (avatar.renderer === "live2d") {
       this.view.showToast(
         "この Live2D モデルは表示できませんでした（立ち絵に切り替えました）",
+        "error"
+      );
+    } else if (avatar.renderer === "vrm") {
+      this.view.showToast(
+        "この VRM モデルは表示できませんでした（立ち絵に切り替えました）",
         "error"
       );
     }
@@ -373,6 +384,7 @@ class SumikaApp {
       case "llm_started":
         this.caption = "";
         this.currentMotion = null;
+        this.currentEmotionMotion = null;
         this.stage.setCaption("", false);
         break;
       case "llm_delta":
@@ -392,12 +404,19 @@ class SumikaApp {
         this.micLoop.startBargeMonitor();
         break;
       case "tts_audio": {
-        this.stage.setExpression(event.expression ?? null);
-        const motion = selectMotionGroup(this.avatarMotions, event.emotion, this.currentMotion);
-        if (motion) {
-          this.currentMotion = motion;
-          this.stage.playMotion(motion);
+        this.stage.setExpression(event.expression ?? null, event.emotion ?? null);
+        const group = selectMotionGroup(this.avatarMotions, event.emotion, this.currentMotion);
+        const emotionMotion = selectEmotionMotion(
+          event.emotion ?? null,
+          this.currentEmotionMotion
+        );
+        if (group) {
+          this.currentMotion = group;
         }
+        if (emotionMotion) {
+          this.currentEmotionMotion = emotionMotion;
+        }
+        this.stage.playMotion(group, emotionMotion);
         this.audioPlayer?.enqueue(event);
         break;
       }
@@ -406,6 +425,7 @@ class SumikaApp {
         this.audioPlayer?.stop();
         // 読み直し後、同じ感情でもモーションを再生し直せるようにする
         this.currentMotion = null;
+        this.currentEmotionMotion = null;
         view.addSystemNote(getLanguagePack(this.language).prompt.speechResetNote);
         break;
       case "speaking_finished":

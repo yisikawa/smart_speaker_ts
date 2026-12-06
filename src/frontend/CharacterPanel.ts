@@ -57,12 +57,13 @@ export class CharacterPanel {
     const avatarCurrent = catalog.avatar?.current ?? "";
     const avatarOptions = [{ value: "", label: "（表示しない）" }];
     for (const model of avatarModels) {
+      const label = model.kind === "vrm" ? `${model.label}（VRM）` : model.label;
       avatarOptions.push({
         value: model.path,
         label:
           model.path === avatarCurrent && catalog.avatar?.enabled
-            ? `${model.label}（使用中）`
-            : model.label,
+            ? `${label}（使用中）`
+            : label,
       });
     }
     view.setSelectOptions(
@@ -99,14 +100,19 @@ export class CharacterPanel {
     const rvcModels = catalog.rvc?.models ?? [];
 
     if (avatarModels.length === 0) {
-      notes.push("Live2D モデルがありません（Live2DModels/ に配置してください）");
+      notes.push("アバターモデルがありません（Live2DModels/ または vroid-models/ に配置してください）");
     }
     if (rvcModels.length === 0) {
       notes.push("RVC モデルがありません（models/*.pth を配置してください）");
     }
 
     const avatar = avatarModels.find((model) => model.path === this.view.avatarModel.value);
-    if (avatar && avatar.expressions.length === 0 && avatar.motions.length === 0) {
+    if (
+      avatar &&
+      avatar.kind === "live2d" &&
+      avatar.expressions.length === 0 &&
+      avatar.motions.length === 0
+    ) {
       notes.push("このモデルは表情・モーションの定義がありません（口パクは動きます）");
     }
 
