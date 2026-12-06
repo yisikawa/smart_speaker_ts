@@ -210,8 +210,8 @@ export const VRM_GESTURES: Partial<Record<EmotionKey, VrmGesture>>;
 /** 呼吸 + 体重移動（時刻 ms） */
 export function sampleVrmIdle(elapsedMs: number): VrmPoseOffset;
 
-/** まばたきの値（0..1）。閉じる→開くの山を作る */
-export function sampleVrmBlink(elapsedMs: number, intervalMs: number): number;
+/** まばたきの閉じ具合（0..1）。durationMs は 1 回の閉じ→開きの時間（既定 120ms） */
+export function sampleVrmBlink(elapsedMs: number, durationMs?: number): number;
 ```
 
 ジェスチャー案（符号は実装時に実機で確認し、角度は調整してよい）:
@@ -367,7 +367,8 @@ export interface AvatarRenderer {
   3. AmbientLight（0.8）+ DirectionalLight（1.0, `(1, 2, 3)`）
   4. `GLTFLoader` + `VRMLoaderPlugin` で VRM を読み込む
   5. VRM 0.x と判定されたら `VRMUtils.rotateVRM0(vrm)` で向きを補正
-  6. `VRMUtils.removeUnnecessaryVertices(vrm.scene)` / `removeUnnecessaryJoints(vrm.scene)`
+  6. `VRMUtils.removeUnnecessaryVertices(vrm.scene)` / `VRMUtils.combineSkeletons(vrm.scene)`
+     （`removeUnnecessaryJoints` は three-vrm 3.6.1 で非推奨のため使わない）
   7. bbox を計算し、中心を原点へ移動
   8. `computeVrmFraming()` でカメラ距離とモデル位置を決める
   9. `requestAnimationFrame` ループ開始、`canvas.dataset.vrm = "ready"`
@@ -455,8 +456,10 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
 ### 3.7 ビルド・依存
 
-- `devDependencies` に `three` と `@pixiv/three-vrm` を追加する（`pixi` と同じくバンドル専用のため dev）。
-- バージョンは実装時に peer 依存を確認して固定する。`three` の型は同梱のものを使う。
+- `devDependencies` に `three` / `@types/three` / `@pixiv/three-vrm` を追加する
+  （`pixi` と同じくバンドル専用のため dev）。
+- バージョンは `three@0.187.0` / `@types/three@0.187.0` / `@pixiv/three-vrm@3.6.1` に固定する。
+  `three` は型定義を同梱しないため `@types/three` が必要。
 - `npm run build` で `dist/frontend/vrm.js` が生成される。
 - `vrm.js` は 1〜2MB 程度になる見込み。VRM 選択時のみ読み込む。
 
