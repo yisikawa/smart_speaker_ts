@@ -45,6 +45,7 @@ export function listAvatarModels(rootDir: string): AvatarModelInfo[] {
           createAvatarModelInfo({
             relativePath: path.relative(rootDir, full),
             label: entry.name,
+            kind: "live2d",
             meta,
           })
         );

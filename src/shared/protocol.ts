@@ -99,8 +99,8 @@ export type ClientCommand =
 /** アバター描画に必要な設定（hello / avatar_config で配る） */
 export interface AvatarConfigPayload {
   enabled: boolean;
-  renderer: "live2d" | "sprite" | "none";
-  /** ブラウザから取得する model3.json の URL（無ければ空文字） */
+  renderer: "live2d" | "vrm" | "sprite" | "none";
+  /** ブラウザから取得する model3.json または VRM の URL（無ければ空文字） */
   modelUrl: string;
   /** 立ち絵画像の URL（無ければ空文字。空なら CSS 立ち絵） */
   spriteUrl: string;

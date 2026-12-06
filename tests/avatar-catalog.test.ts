@@ -30,11 +30,25 @@ test("Windows パスは URL 用に / 区切りへ直す", () => {
   const info = createAvatarModelInfo({
     relativePath: "live2d-models\\hiyori\\hiyori.model3.json",
     label: "hiyori",
+    kind: "live2d",
     meta: { expressions: ["exp_01"], motions: ["Idle"] },
   });
   assert.equal(info.url, "/live2d-models/hiyori/hiyori.model3.json");
   assert.equal(info.path, "live2d-models/hiyori/hiyori.model3.json");
   assert.equal(info.label, "hiyori");
+  assert.equal(info.kind, "live2d");
+});
+
+test("VRM の kind を保持する", () => {
+  const info = createAvatarModelInfo({
+    relativePath: "vroid-models\\sakura.vrm",
+    label: "sakura",
+    kind: "vrm",
+    meta: { expressions: ["happy"], motions: [] },
+  });
+  assert.equal(info.path, "vroid-models/sakura.vrm");
+  assert.equal(info.url, "/vroid-models/sakura.vrm");
+  assert.equal(info.kind, "vrm");
 });
 
 import * as fs from "node:fs";
