@@ -214,7 +214,15 @@ test("avatar 設定の変更は avatar_config を配信する", async () => {
 });
 
 test("VRM 設定の変更は renderer=vrm の avatar_config を配信する", async () => {
-  const project = createTempProject({ copyConfig: true });
+  const project = createTempProject({
+    copyConfig: true,
+    patch: {
+      avatar: {
+        enabled: true,
+        model_path: "Live2DModels/hiyori_vts/hiyori.model3.json",
+      },
+    },
+  });
   const vrmDir = path.join(project.rootDir, "vroid-models");
   fs.mkdirSync(vrmDir, { recursive: true });
   fs.writeFileSync(
