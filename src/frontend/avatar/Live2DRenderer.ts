@@ -167,12 +167,12 @@ export class Live2DRenderer implements AvatarRenderer {
     void this.model.expression(name).catch(() => false);
   }
 
-  playMotion(group: string, index?: number): void {
-    if (!this.model) {
+  playMotion(group: string | null): void {
+    if (!this.model || !group) {
       return;
     }
     // ターン途中の感情変化は、再生中の NORMAL モーションごと上書きする必要がある
-    void this.model.motion(group, index, MOTION_PRIORITY_FORCE).catch(() => false);
+    void this.model.motion(group, undefined, MOTION_PRIORITY_FORCE).catch(() => false);
   }
 
   destroy(): void {

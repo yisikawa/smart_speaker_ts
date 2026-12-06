@@ -22,6 +22,7 @@ const REQUIRED_OUTPUTS = [
   path.join("dist", "frontend", "index.html"),
   path.join("dist", "frontend", "style.css"),
   path.join("dist", "frontend", "live2d.js"),
+  path.join("dist", "frontend", "vrm.js"),
 ];
 
 /**
@@ -33,6 +34,7 @@ const STAMP_OUTPUTS = [
   path.join("dist", "backend", "index.js"),
   path.join("dist", "frontend", "app.js"),
   path.join("dist", "frontend", "live2d.js"),
+  path.join("dist", "frontend", "vrm.js"),
 ];
 
 /** `src/` 以外でビルド結果に影響するファイル（存在するものだけ見る） */

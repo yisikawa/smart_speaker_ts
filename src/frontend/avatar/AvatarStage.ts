@@ -2,9 +2,9 @@ import type { AvatarConfigPayload } from "../../shared/protocol";
 import { Live2DRenderer } from "./Live2DRenderer";
 import { NullRenderer } from "./NullRenderer";
 import { SpriteRenderer } from "./SpriteRenderer";
-import type { AvatarRenderer } from "./types";
+import type { AvatarRenderer, AvatarRendererName } from "./types";
 
-export type AvatarRendererName = "live2d" | "sprite" | "none";
+export type { AvatarRendererName } from "./types";
 
 /**
  * 設定に応じてレンダラを選ぶ。
@@ -61,8 +61,8 @@ export class AvatarStage {
     this.renderer.setExpression(name);
   }
 
-  playMotion(group: string, index?: number): void {
-    this.renderer.playMotion(group, index);
+  playMotion(group: string | null): void {
+    this.renderer.playMotion(group);
   }
 
   destroy(): void {

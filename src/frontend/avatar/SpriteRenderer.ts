@@ -79,7 +79,7 @@ export class SpriteRenderer implements AvatarRenderer {
     this.expression.textContent = name ? `[${name}]` : "";
   }
 
-  playMotion(_group: string, _index?: number): void {
+  playMotion(_group: string | null): void {
     // sprite ではモーションを持たない
   }
 
