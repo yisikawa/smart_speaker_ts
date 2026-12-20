@@ -250,7 +250,8 @@ function bootApp(
   }
 
   let domReady: (() => void) | null = null;
-  const documentListeners: Record<string, (event?: unknown) => void> = {};
+  // 本物の DOM と同じく、同じ type に複数のリスナーを登録できる（Esc 用と音声再開用など）
+  const documentListeners: Record<string, ((event?: unknown) => void)[]> = {};
   const documentStub = {
     getElementById: (id: string) => elements.get(id) ?? null,
     createElement: () => createElement(),
@@ -259,7 +260,7 @@ function bootApp(
       if (type === "DOMContentLoaded") {
         domReady = handler;
       } else {
-        documentListeners[type] = handler;
+        (documentListeners[type] ??= []).push(handler);
       }
     },
   };
@@ -303,7 +304,9 @@ function bootApp(
   (domReady as () => void)();
 
   const triggerDocument = (type: string, event?: unknown): void => {
-    documentListeners[type]?.(event);
+    for (const handler of documentListeners[type] ?? []) {
+      handler(event);
+    }
   };
 
   return { elements, ws: FakeWebSocket.instances[0], fetchCalls, triggerDocument };

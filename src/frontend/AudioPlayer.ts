@@ -3,6 +3,9 @@ import { bytesFromBase64 } from "../shared/audio/pcm";
 
 type AudioEvent = Extract<PipelineEvent, { type: "tts_audio" }>;
 
+/** AudioContext の再開を待つ上限（ms）。自動再生ポリシーでブロックされていると resume が返らないことがある */
+const RESUME_TIMEOUT_MS = 300;
+
 export interface AudioPlayerDeps {
   send(command: ClientCommand): void;
   onPlayingChange?(playing: boolean): void;
@@ -13,6 +16,11 @@ export interface AudioPlayerDeps {
 /**
  * `tts_audio` を WebAudio で順番に再生する。
  * 再生が終わったら `audio_playback_done` を返し、サーバーの `speaking` を終わらせる。
+ *
+ * AudioContext が suspended（自動再生ポリシーでユーザー操作待ち）のまま再生を始めると、
+ * 鳴らないうえ通知も返らず、あとで操作したときに古い音声が一斉に流れる。
+ * そのため running でないときは鳴らさず `audio_playback_done { ok: false }` を返し、
+ * サーバーに別クライアントへの再送を任せる。
  */
 export class AudioPlayer {
   private ctx: AudioContext | null = null;
@@ -21,6 +29,8 @@ export class AudioPlayer {
   private readonly ready: { event: AudioEvent; buffer: AudioBuffer }[] = [];
   private current: AudioBufferSourceNode | null = null;
   private playing = false;
+  /** pump の多重実行防止（AudioContext の resume 待ちの間に decode が続くため） */
+  private pumping = false;
   /** 再生中の音量列（口パク用） */
   private currentVolumesInfo: { volumes: number[]; sliceMs: number } | null = null;
   /** 再生開始時の AudioContext 時刻 */
@@ -37,7 +47,10 @@ export class AudioPlayer {
     }
   }
 
-  /** ユーザー操作の中で呼ぶ（自動再生ポリシー対策） */
+  /**
+   * ユーザー操作の中で呼ぶ（自動再生ポリシー対策）。
+   * 再開できたら `audio_ready` を送る（再生できず降格されたクライアントの復帰用）。
+   */
   async prime(): Promise<void> {
     const ctx = this.context();
     if (ctx.state === "suspended") {
@@ -46,6 +59,9 @@ export class AudioPlayer {
       } catch {
         // 次の操作で再試行する
       }
+    }
+    if (ctx.state === "running") {
+      this.deps.send({ type: "audio_ready" });
     }
   }
 
@@ -113,44 +129,82 @@ export class AudioPlayer {
         return;
       }
       this.ready.push({ event, buffer });
-      this.pump();
+      void this.pump();
     } catch (error) {
       console.warn("[Audio] 音声をデコードできませんでした", error);
       if (token === this.token) {
-        this.deps.send({ type: "audio_playback_done", utteranceId: event.utteranceId });
+        // 再生できなかったことを伝える（サーバーが別クライアントへ再送する）
+        this.deps.send({ type: "audio_playback_done", utteranceId: event.utteranceId, ok: false });
       }
     }
   }
 
-  private pump(): void {
-    if (this.playing || this.ready.length === 0) {
+  private async pump(): Promise<void> {
+    if (this.pumping || this.playing || this.ready.length === 0) {
       return;
     }
-    const next = this.ready.shift()!;
-    const source = this.context().createBufferSource();
-    source.buffer = next.buffer;
-    if (this.gain) {
-      source.connect(this.gain);
-    }
+    this.pumping = true;
+    try {
+      while (!this.playing && this.ready.length > 0) {
+        const token = this.token;
+        const ctx = this.context();
+        if (ctx.state !== "running") {
+          await this.waitRunning(ctx);
+        }
+        if (token !== this.token || this.ready.length === 0) {
+          return; // stop() 済み
+        }
+        const next = this.ready.shift()!;
+        if (ctx.state !== "running") {
+          // 自動再生ポリシーで鳴らせない（ユーザー操作が必要）。
+          // 鳴らさずに失敗を通知し、サーバーに別クライアントへの再送を任せる。
+          this.deps.send({ type: "audio_playback_done", utteranceId: next.event.utteranceId, ok: false });
+          continue;
+        }
 
-    const token = this.token;
-    this.playing = true;
-    this.current = source;
-    this.startedAt = this.context().currentTime;
-    this.currentVolumesInfo = { volumes: next.event.volumes, sliceMs: next.event.sliceMs };
-    this.deps.onPlayingChange?.(true);
+        const source = ctx.createBufferSource();
+        source.buffer = next.buffer;
+        if (this.gain) {
+          source.connect(this.gain);
+        }
+        this.playing = true;
+        this.current = source;
+        this.startedAt = ctx.currentTime;
+        this.currentVolumesInfo = { volumes: next.event.volumes, sliceMs: next.event.sliceMs };
+        this.deps.onPlayingChange?.(true);
 
-    source.onended = () => {
-      if (token !== this.token) {
-        return;
+        source.onended = () => {
+          if (token !== this.token) {
+            return;
+          }
+          this.current = null;
+          this.playing = false;
+          this.currentVolumesInfo = null;
+          this.deps.send({ type: "audio_playback_done", utteranceId: next.event.utteranceId });
+          void this.pump();
+        };
+
+        source.start();
       }
-      this.current = null;
-      this.playing = false;
-      this.currentVolumesInfo = null;
-      this.deps.send({ type: "audio_playback_done", utteranceId: next.event.utteranceId });
-      this.pump();
-    };
+    } finally {
+      this.pumping = false;
+    }
+  }
 
-    source.start();
+  /** AudioContext が running になるのを待つ（自動再生ポリシーで resume が返らない場合に備えて上限つき） */
+  private async waitRunning(ctx: AudioContext): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        ctx.resume().catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, RESUME_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 }

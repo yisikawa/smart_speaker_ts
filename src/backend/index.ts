@@ -65,7 +65,8 @@ async function main(): Promise<void> {
   let appServer: AppServer | null = null;
   const serverPlayback = new ServerPlaybackSink({ audio });
   const browserPlayback = new WsPlaybackSink({
-    send: (message) => appServer?.broadcast(message) ?? false,
+    send: (message) => appServer?.sendToPrimary(message) ?? null,
+    demote: (clientId) => appServer?.demoteAudioClient(clientId),
     hasPrimaryClient: () => appServer?.hasPrimaryClient() ?? false,
     logger: new Logger("Playback"),
   });
@@ -117,7 +118,9 @@ async function main(): Promise<void> {
     tls: tlsResult.ok ? tlsResult.tls : undefined,
     host: serverCfg.host.trim() || undefined,
     frontendDirs: [path.join(rootDir, "dist", "frontend"), path.join(rootDir, "src", "frontend")],
-    playbackAck: { resolveDone: (utteranceId) => browserPlayback.resolveDone(utteranceId) },
+    playbackAck: {
+      resolveDone: (utteranceId, ok, clientId) => browserPlayback.resolveDone(utteranceId, ok, clientId),
+    },
     voiceConversion,
   });
   const server = appServer;

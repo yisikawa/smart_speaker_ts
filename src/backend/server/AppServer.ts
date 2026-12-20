@@ -39,7 +39,7 @@ export interface AppServerDeps {
   /** 静的ファイル配信ディレクトリ（存在するものだけ使う） */
   frontendDirs: string[];
   /** ブラウザ再生の完了通知を受け取る先（P1 で WsPlaybackSink を渡す） */
-  playbackAck?: { resolveDone(utteranceId: string): void };
+  playbackAck?: { resolveDone(utteranceId: string, ok?: boolean, clientId?: string): void };
   /** RVC の事前ロード（モデル切替 API 用） */
   voiceConversion?: { preload(): Promise<void> };
 }
@@ -203,6 +203,16 @@ export class AppServer {
     return this.hub?.hasPrimaryClient() ?? false;
   }
 
+  /** 音声（`tts_audio`）を primary へ送る。戻り値は送信先のクライアント ID（送れなければ null） */
+  sendToPrimary(message: ServerMessage): string | null {
+    return this.hub?.sendToPrimary(message) ?? null;
+  }
+
+  /** 再生を確認できなかったクライアントを音声出力担当から外す（別クライアントへ切り替わる） */
+  demoteAudioClient(clientId: string): void {
+    this.hub?.demoteAudio(clientId);
+  }
+
   /** hello に載せる現在のモデル情報（画面の表示用） */
   private modelSelection(): ModelSelection {
     const sttConfig = this.deps.config.getSTT();
@@ -248,7 +258,8 @@ export class AppServer {
       version: this.deps.version,
       serviceStatus: () => this.services.current,
       models: () => this.modelSelection(),
-      onAudioPlaybackDone: (utteranceId) => this.deps.playbackAck?.resolveDone(utteranceId),
+      onAudioPlaybackDone: (utteranceId, ok, clientId) =>
+        this.deps.playbackAck?.resolveDone(utteranceId, ok, clientId),
     });
 
     // 言語モードの変更を全クライアントへ通知する（UI の切替表示・キャラクター名の更新）

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AudioPlayer } from "../src/frontend/AudioPlayer";
-import type { PipelineEvent } from "../src/shared/protocol";
+import type { ClientCommand, PipelineEvent } from "../src/shared/protocol";
 
 interface FakeSource {
   buffer: unknown;
@@ -15,16 +15,24 @@ type AudioEvent = Extract<PipelineEvent, { type: "tts_audio" }>;
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup() {
+interface SetupOptions {
+  /** AudioContext の初期状態（既定は running） */
+  state?: AudioContextState;
+  /** resume() の挙動（既定は state を running にする） */
+  resume?: (context: { state: string }) => Promise<void>;
+}
+
+function setup(options: SetupOptions = {}) {
   const started: string[] = [];
   const stopped: number[] = [];
   const acks: string[] = [];
+  const commands: ClientCommand[] = [];
   const sources: FakeSource[] = [];
   const decodes: { resolve: (buffer: unknown) => void; reject: (error: unknown) => void }[] = [];
 
   const context = {
     currentTime: 0,
-    state: "running",
+    state: (options.state ?? "running") as string,
     destination: {},
     createGain: () => ({ gain: { value: 1 }, connect: () => undefined }),
     createBufferSource: () => {
@@ -42,18 +50,26 @@ function setup() {
       new Promise<unknown>((resolve, reject) => {
         decodes.push({ resolve, reject });
       }),
+    resume: () => {
+      if (options.resume) {
+        return options.resume(context);
+      }
+      context.state = "running";
+      return Promise.resolve();
+    },
     close: async () => undefined,
   };
 
   const player = new AudioPlayer({
     send: (command) => {
+      commands.push(command);
       if (command.type === "audio_playback_done") {
         acks.push(command.utteranceId);
       }
     },
     createContext: () => context as unknown as AudioContext,
   });
-  return { player, started, stopped, acks, sources, decodes };
+  return { player, started, stopped, acks, commands, sources, decodes, context };
 }
 
 function ttsAudio(utteranceId: string): AudioEvent {
@@ -105,13 +121,14 @@ test("stop 後の次の enqueue は再生される", async () => {
   assert.equal(fakes.started.length, 2);
 });
 
-test("デコード失敗（停止していない）は ack を送る", async () => {
+test("デコード失敗（停止していない）は ok=false で通知する", async () => {
   const fakes = setup();
   fakes.player.enqueue(ttsAudio("u1"));
   fakes.decodes[0].reject(new Error("bad wav"));
   await flush();
   assert.deepEqual(fakes.started, []);
   assert.deepEqual(fakes.acks, ["u1"]);
+  assert.deepEqual(fakes.commands[0], { type: "audio_playback_done", utteranceId: "u1", ok: false });
 });
 
 test("停止後のデコード失敗は ack も送らない", async () => {
@@ -121,5 +138,40 @@ test("停止後のデコード失敗は ack も送らない", async () => {
   fakes.decodes[0].reject(new Error("bad wav"));
   await flush();
   assert.deepEqual(fakes.started, []);
+  assert.deepEqual(fakes.acks, []);
+});
+
+test("AudioContext が suspended なら鳴らさず ok=false で通知する", async () => {
+  // resume() は解決するが running にならない（ユーザー操作なしでは再開できない）
+  const fakes = setup({ state: "suspended", resume: () => Promise.resolve() });
+  fakes.player.enqueue(ttsAudio("u1"));
+  fakes.decodes[0].resolve({});
+  await flush();
+  await flush();
+  assert.deepEqual(fakes.started, [], "鳴らさない（あとで一斉に流れるのを防ぐ）");
+  assert.deepEqual(fakes.acks, ["u1"]);
+  assert.deepEqual(fakes.commands[0], { type: "audio_playback_done", utteranceId: "u1", ok: false });
+});
+
+test("suspended のまま resume が返らなくても上限時間で ok=false を通知する", async () => {
+  const fakes = setup({ state: "suspended", resume: () => new Promise<void>(() => undefined) });
+  fakes.player.enqueue(ttsAudio("u1"));
+  fakes.decodes[0].resolve({});
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.deepEqual(fakes.started, []);
+  assert.equal(fakes.acks.length, 1);
+  assert.deepEqual(fakes.commands[0], { type: "audio_playback_done", utteranceId: "u1", ok: false });
+});
+
+test("prime() で再開できたら audio_ready を送り、再生できるようになる", async () => {
+  const fakes = setup({ state: "suspended" });
+  await fakes.player.prime();
+  assert.equal(fakes.context.state, "running");
+  assert.deepEqual(fakes.commands, [{ type: "audio_ready" }]);
+
+  fakes.player.enqueue(ttsAudio("u1"));
+  fakes.decodes[0].resolve({});
+  await flush();
+  assert.deepEqual(fakes.started, ["start"]);
   assert.deepEqual(fakes.acks, []);
 });

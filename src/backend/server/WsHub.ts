@@ -23,8 +23,8 @@ export interface WsHubDeps {
   serviceStatus: () => ServiceStatus;
   /** 現在選択中のモデル（hello の表示用） */
   models: () => ModelSelection;
-  /** クライアントの再生完了通知を sink へ渡す */
-  onAudioPlaybackDone?: (utteranceId: string) => void;
+  /** クライアントの再生完了通知を sink へ渡す（ok=false は再生できなかった通知） */
+  onAudioPlaybackDone?: (utteranceId: string, ok: boolean, clientId?: string) => void;
   heartbeatMs?: number;
 }
 
@@ -43,6 +43,8 @@ export class WsHub {
   private readonly clientIds = new WeakMap<WebSocket, string>();
   private readonly clientRoles = new WeakMap<WebSocket, ClientRole>();
   private primaryId: string | null = null;
+  /** 再生を確認できず、音声出力担当から外したクライアント（切断か audio_ready で解除） */
+  private readonly audioDemoted = new Set<string>();
 
   constructor(private readonly deps: WsHubDeps) {
     this.logger = new Logger("WS");
@@ -77,6 +79,10 @@ export class WsHub {
     ws.on("pong", () => this.alive.set(ws, true));
     ws.on("close", () => {
       this.clients.delete(ws);
+      const closedId = this.clientIds.get(ws);
+      if (closedId) {
+        this.audioDemoted.delete(closedId);
+      }
       this.refreshPrimary();
     });
 
@@ -186,8 +192,19 @@ export class WsHub {
     ping: (_command, ws) => {
       ws.send(JSON.stringify({ type: "pong" }));
     },
-    audio_playback_done: (command) => {
-      this.deps.onAudioPlaybackDone?.(command.utteranceId);
+    audio_playback_done: (command, ws) => {
+      this.deps.onAudioPlaybackDone?.(
+        command.utteranceId,
+        command.ok !== false,
+        this.clientIds.get(ws)
+      );
+    },
+    audio_ready: (_command, ws) => {
+      // 自動再生ポリシーの解除などで再生できるようになった: 降格を解除して担当を選び直す
+      const id = this.clientIds.get(ws);
+      if (id && this.audioDemoted.delete(id)) {
+        this.refreshPrimary();
+      }
     },
   };
 
@@ -234,16 +251,29 @@ export class WsHub {
     }
   }
 
-  /** primary（音声を鳴らす担当）にだけ送る。送れたら true */
-  sendToPrimary(message: ServerMessage): boolean {
+  /** primary（音声を鳴らす担当）にだけ送る。送れたら送信先のクライアント ID を返す（無ければ null） */
+  sendToPrimary(message: ServerMessage): string | null {
     const target = [...this.clients].find(
       (client) => this.clientIds.get(client) === this.primaryId && client.readyState === WebSocket.OPEN
     );
     if (!target) {
-      return false;
+      return null;
     }
     target.send(JSON.stringify(message));
-    return true;
+    return this.primaryId;
+  }
+
+  /**
+   * 再生を確認できなかったクライアントを音声出力担当から外す（降格）。
+   * 別のクライアントが居ればそちらへ切り替わる。解除は切断か `audio_ready`。
+   */
+  demoteAudio(clientId: string): void {
+    if (this.audioDemoted.has(clientId)) {
+      return;
+    }
+    this.audioDemoted.add(clientId);
+    this.logger.warn(`音声出力担当から外します: ${clientId}（再生を確認できなかったため）`);
+    this.refreshPrimary();
   }
 
   /** 音声を鳴らせるクライアントが接続しているか */
@@ -256,12 +286,12 @@ export class WsHub {
     );
   }
 
-  /** 接続中のクライアントから primary を選び直す（display 優先） */
+  /** 接続中のクライアントから primary を選び直す（display 優先。降格済みは除く） */
   private refreshPrimary(): void {
     const identities: ClientIdentity[] = [];
     for (const client of this.clients) {
       const id = this.clientIds.get(client);
-      if (id && client.readyState === WebSocket.OPEN) {
+      if (id && client.readyState === WebSocket.OPEN && !this.audioDemoted.has(id)) {
         identities.push({ id, role: this.clientRoles.get(client) ?? "control" });
       }
     }

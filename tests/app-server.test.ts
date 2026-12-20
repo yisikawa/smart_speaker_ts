@@ -5,6 +5,7 @@ import * as net from "node:net";
 import * as path from "node:path";
 import { WebSocket } from "ws";
 import { AppServer } from "../src/backend/server/AppServer";
+import { WsPlaybackSink } from "../src/backend/server/WsPlaybackSink";
 import { CharacterService } from "../src/backend/services/CharacterService";
 import { Logger } from "../src/backend/core/logger";
 import type { ConversationPipeline } from "../src/backend/conversation/ConversationPipeline";
@@ -279,6 +280,100 @@ test("VRM 設定の変更は renderer=vrm の avatar_config を配信する", as
     assert.equal(avatar.modelUrl, "/vroid-models/sakura.vrm");
   } finally {
     socket?.close();
+    await server.stop();
+    project.cleanup();
+  }
+});
+
+test("再生完了通知が来ない display は降格し、control へ送り直す（audio_ready で復帰）", async () => {
+  const project = createTempProject({ copyConfig: true });
+  const logger = new Logger("TestServer");
+  logger.info = () => undefined;
+  logger.warn = () => undefined;
+  logger.error = () => undefined;
+
+  const character = new CharacterService({ config: project.config, logger });
+  const port = await reservePort();
+  let server: AppServer;
+  const sink = new WsPlaybackSink({
+    send: (message) => server.sendToPrimary(message),
+    demote: (clientId) => server.demoteAudioClient(clientId),
+    hasPrimaryClient: () => server.hasPrimaryClient(),
+    logger,
+    timeoutMarginMs: 30,
+  });
+  server = new AppServer({
+    config: project.config,
+    pipeline: createPipelineStub(),
+    audio: {} as AudioIO,
+    llm: { isAvailable: async () => true } as unknown as LanguageModel,
+    stt: { isAvailable: async () => true } as unknown as SpeechToText,
+    tts: { isAvailable: async () => true } as unknown as TextToSpeech,
+    character,
+    logger,
+    version: "test",
+    port,
+    frontendDirs: [],
+    playbackAck: { resolveDone: (utteranceId, ok, clientId) => sink.resolveDone(utteranceId, ok, clientId) },
+  });
+
+  type Message = Record<string, unknown>;
+  const controlMessages: Message[] = [];
+  const displayMessages: Message[] = [];
+  let control: WebSocket | null = null;
+  let display: WebSocket | null = null;
+  const isAudio = (message: Message, utteranceId: string): boolean => {
+    const event = message.event as { type?: string; utteranceId?: string } | undefined;
+    return message.type === "event" && event?.type === "tts_audio" && event.utteranceId === utteranceId;
+  };
+  const meta = (utteranceId: string) => ({
+    utteranceId,
+    text: "こんにちは",
+    volumes: [],
+    sliceMs: 20,
+    durationMs: 10,
+  });
+
+  try {
+    await server.start();
+    control = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    control.on("error", () => undefined);
+    control.on("message", (data) => controlMessages.push(JSON.parse(String(data)) as Message));
+    await waitFor(() => controlMessages.find((message) => message.type === "hello"), "control の hello");
+
+    display = new WebSocket(`ws://127.0.0.1:${port}/ws?role=display`);
+    display.on("error", () => undefined);
+    display.on("message", (data) => displayMessages.push(JSON.parse(String(data)) as Message));
+    await waitFor(() => displayMessages.find((message) => message.type === "hello"), "display の hello");
+
+    // 1 文目: display に送られるが ack が来ない → タイムアウトで降格し control へ再送
+    const first = sink.play(Buffer.from([1, 2, 3]), meta("u1"));
+    await waitFor(() => displayMessages.find((m) => isAudio(m, "u1")), "display への u1");
+    assert.equal(controlMessages.some((m) => isAudio(m, "u1")), false, "ack 待ちの間は再送しない");
+
+    await waitFor(() => controlMessages.find((m) => isAudio(m, "u1")), "control への u1 再送");
+    control.send(JSON.stringify({ type: "audio_playback_done", utteranceId: "u1" }));
+    await first.finished;
+
+    // 2 文目: 降格済みなので最初から control に送られる
+    const second = sink.play(Buffer.from([1]), meta("u2"));
+    await waitFor(() => controlMessages.find((m) => isAudio(m, "u2")), "control への u2");
+    control.send(JSON.stringify({ type: "audio_playback_done", utteranceId: "u2" }));
+    await second.finished;
+    assert.equal(displayMessages.some((m) => isAudio(m, "u2")), false, "降格中は display に送らない");
+
+    // display が audio_ready を送ると音声出力担当に復帰する（ping で処理順を保証）
+    display.send(JSON.stringify({ type: "audio_ready" }));
+    display.send(JSON.stringify({ type: "ping" }));
+    await waitFor(() => displayMessages.find((message) => message.type === "pong"), "pong");
+
+    const third = sink.play(Buffer.from([1]), meta("u3"));
+    await waitFor(() => displayMessages.find((m) => isAudio(m, "u3")), "display への u3");
+    display.send(JSON.stringify({ type: "audio_playback_done", utteranceId: "u3" }));
+    await third.finished;
+  } finally {
+    control?.close();
+    display?.close();
     await server.stop();
     project.cleanup();
   }

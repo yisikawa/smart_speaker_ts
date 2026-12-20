@@ -127,6 +127,8 @@ src/backend/index.ts                                ← Composition Root（DI �
     `audio.playback_target` と接続状況で server（ffplay）/ browser（WebAudio）を選ぶ。
     `tts_audio` は primary（`role=display`）のみへ送り、クライアントの `audio_playback_done` を待つ
     （来なくても `durationMs + 1500ms` で必ず解く）。`hello.avatar` は `buildAvatarPayload()` が組み立てる。
+    再生を確認できないクライアントは `WsHub.demoteAudio()` で降格し、同じ音声を別クライアントへ再送する
+    （詳細は 18）。
 
 12-11. **読み上げは文単位（`SentenceSplitter` + `SpeechQueue`）**。`tts.split_sentences=false` で
     従来動作（全文 1 回）。`speaking_started` / `speaking_finished` は**ターン単位で 1 回**だけ出し、
@@ -299,6 +301,18 @@ src/backend/index.ts                                ← Composition Root（DI �
     （回帰テスト: `tests/frontend-script.test.ts`）。
     クライアントの `audio_playback_done` が来なくても **`durationMs + 1500ms` で必ず resolve** する
     （解かないと `speaking` のまま固まる）。
+    - **再生できない primary のフォールバック**（2026-12-20 実測: スマホの表示担当がスリープ/自動再生
+      ブロックで ack を返さず、応答の 1 文目だけ鳴って残りが無音になった）
+      - `AudioPlayer` は AudioContext が `suspended` のまま再生を始めない（あとで操作したときに古い音声が
+        一斉に流れるのを防ぐ）。`resume()` を上限 300ms 待ち、running にならなければ
+        `audio_playback_done { utteranceId, ok: false }` を返す。デコード失敗も `ok: false`
+      - `WsPlaybackSink` は ack タイムアウトまたは `ok: false` で `demote(clientId)` を呼び、同じ音声を
+        再送する。降格済みの旧クライアントから遅れて届いた ack は無視する（`clientId` で判別）
+      - `WsHub` は降格したクライアントを primary 候補から外す（解除は切断か `audio_ready`）。
+        全員降格なら primary なし → `PlaybackRouter` がサーバー再生（ffplay）へ落ちる
+      - フロントは `pointerdown` / `keydown` で `AudioPlayer.prime()` を呼び、再開できたら `audio_ready`
+        を送って復帰する（`tests/audio-player.test.ts` / `tests/ws-playback-sink.test.ts` /
+        `tests/app-server.test.ts`）
 19. **Live2D の Core とモデルはリポジトリに入れない**（`vendor/`・`live2d-models/`・`Live2DModels/` は gitignore）。
     CI はモデル無しで通る前提（`renderer: "sprite"` または `none`、`npm run verify` は vendor 無しでも緑）。
 20. **ビルド成果物 `dist/` は gitignore。起動時に mtime で自動再ビルドする**

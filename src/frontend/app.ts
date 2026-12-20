@@ -181,6 +181,13 @@ class SumikaApp {
         void this.micLoop.switchDevice();
       }
     });
+    // 自動再生ポリシー対策: 表示専用タブ（スマホ等）でも、画面のどこかをタップ/キー操作すれば
+    // AudioContext を再開できるようにする（再開できたら audio_ready を送って降格から復帰する）
+    const resumeAudio = (): void => {
+      void this.audioPlayer?.prime();
+    };
+    document.addEventListener("pointerdown", resumeAudio, { passive: true });
+    document.addEventListener("keydown", resumeAudio);
   }
 
   private submitText(): void {

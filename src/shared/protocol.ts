@@ -92,8 +92,14 @@ export type ClientCommand =
   | { type: "simulate_wakeword"; phrase?: string }
   | { type: "clear_history" }
   | { type: "get_state" }
-  /** ブラウザでの再生完了通知（サーバーが speaking を終えるために必要） */
-  | { type: "audio_playback_done"; utteranceId: string }
+  /**
+   * ブラウザでの再生完了通知（サーバーが speaking を終えるために必要）。
+   * `ok: false` は再生できなかった通知（自動再生ポリシーで鳴らせない・デコード失敗など）で、
+   * サーバーは別クライアントへ送り直す。省略時は true。
+   */
+  | { type: "audio_playback_done"; utteranceId: string; ok?: boolean }
+  /** ブラウザ再生を開始できる状態になった通知（自動再生ポリシー解除時。音声出力担当の降格を解除する） */
+  | { type: "audio_ready" }
   | { type: "ping" };
 
 /** アバター描画に必要な設定（hello / avatar_config で配る） */
