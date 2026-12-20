@@ -23,6 +23,11 @@ if not exist "%PYTHON%" (
     goto :fail
 )
 
+rem Open JTalk 辞書（pyopenjtalk の日本語処理に必須）。
+rem venv 内の辞書フォルダが権限エラーで読めない場合があるため、
+rem リポジトリ直下に辞書があれば OPEN_JTALK_DICT_DIR で明示的に指定する。
+if not defined OPEN_JTALK_DICT_DIR if exist "%GPT_SOVITS_HOME%\open_jtalk_dic_utf_8-1.11\sys.dic" set "OPEN_JTALK_DICT_DIR=%GPT_SOVITS_HOME%\open_jtalk_dic_utf_8-1.11"
+
 cd /d "%GPT_SOVITS_HOME%"
 echo GPT-SoVITS API を起動します: http://127.0.0.1:9880
 echo   モデルのロードに数十秒かかります。起動後にこのウィンドウは開いたままにしてください。
